@@ -1,6 +1,7 @@
 // Turns webpack's output (web-build/) into the complete site: static files,
 // the legal pages at their clean URLs, favicon + link-preview image, and the
-// host config. Runs after `webpack`, before the prerender step.
+// GitHub Pages files (CNAME, .nojekyll). Runs after `webpack`, before the
+// prerender step.
 const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
@@ -48,16 +49,10 @@ const copy = (from, to) => {
     .png()
     .toFile(path.join(out, 'og-image.png'));
 
-  // Azure Static Web Apps: any path that isn't a real file (old app links
-  // such as /login or /event/17) shows this page instead of a 404. Missing
-  // static assets still 404 properly.
-  const config = {
-    navigationFallback: {
-      rewrite: '/index.html',
-      exclude: ['/*.{png,jpg,jpeg,gif,ico,svg,webp,ttf,otf,woff,woff2,txt,xml,json,js,css,map}', '/.well-known/*'],
-    },
-  };
-  fs.writeFileSync(path.join(out, 'staticwebapp.config.json'), JSON.stringify(config, null, 2));
+  // GitHub Pages: the custom domain, and no Jekyll processing (it would skip
+  // dot-directories such as .well-known).
+  fs.writeFileSync(path.join(out, 'CNAME'), 'spurth.com\n');
+  fs.writeFileSync(path.join(out, '.nojekyll'), '');
 
   console.log('postbuild: site assembled in web-build/');
 })().catch((e) => { console.error(e); process.exit(1); });
