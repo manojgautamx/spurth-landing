@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Spurth - Delete Your Account</title>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0a0a0a;
+        --surface: #141414;
+        --border: #222;
+        --text: #ffffff;
+        --muted: #999;
+        --accent: #7c6ff7;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        line-height: 1.6;
+      }
+      .wrap {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 56px 24px 96px;
+      }
+      a.back {
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 14px;
+      }
+      a.back:hover { color: var(--text); }
+      h1 {
+        font-size: 32px;
+        margin: 28px 0 4px;
+        letter-spacing: -0.4px;
+      }
+      .updated {
+        color: var(--muted);
+        font-size: 14px;
+        margin-bottom: 40px;
+      }
+      h2 {
+        font-size: 19px;
+        margin: 36px 0 12px;
+        color: var(--accent);
+      }
+      p, li {
+        color: rgba(255, 255, 255, 0.75);
+        font-size: 15px;
+      }
+      ul, ol { padding-left: 20px; }
+      li { margin-bottom: 6px; }
+      a { color: var(--accent); }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 20px 24px;
+        margin-top: 48px;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .step-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 20px 24px;
+        margin: 16px 0 32px;
+      }
+      .step-card ol { margin: 0; padding-left: 20px; }
+      .step-card li { color: var(--text); }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <a class="back" href="/">← Back to Spurth</a>
+      <h1>Delete Your Account</h1>
+      <p class="updated">Last updated: November 6, 2026</p>
+
+      <h2>Option 1: Delete it yourself, in the app</h2>
+      <div class="step-card">
+        <ol>
+          <li>Open Spurth and log in to your account.</li>
+          <li>Go to <strong>Settings</strong>.</li>
+          <li>Scroll to the bottom and tap <strong>Delete Account Permanently</strong>.</li>
+          <li>Confirm with your password. Your account and data are deleted immediately — this cannot be undone.</li>
+        </ol>
+      </div>
+
+      <h2>Option 2: Request deletion without logging in</h2>
+      <p>
+        If you no longer have access to your account, email
+        <a href="mailto:help@spurth.com">help@spurth.com</a> from the email address on the account
+        (or include your username) and ask us to delete it. We'll verify you're the account owner
+        and complete the deletion within 7 days.
+      </p>
+
+      <h2>What gets deleted</h2>
+      <p>Deleting your account permanently removes, right away:</p>
+      <ul>
+        <li>Your profile (name, username, bio, photo, phone number, email)</li>
+        <li>Activities you created or hosted</li>
+        <li>Your posts, comments, likes, and poll votes</li>
+        <li>Join requests, co-host invites, reports, and blocks tied to your account</li>
+        <li>Your notifications and registered devices</li>
+      </ul>
+
+      <h2>What may be retained</h2>
+      <p>
+        Messages you sent in chats for activities hosted by other people may remain visible to
+        other members of those chats after your account is deleted, since removing your account
+        doesn't retroactively edit conversations you took part in — this is the same behavior
+        most messaging apps have. If you host an activity yourself, deleting your account removes
+        that activity and its entire chat for everyone.
+      </p>
+      <p>
+        We may also keep minimal records (such as moderation reports involving your account) as
+        required for safety, legal, or fraud-prevention purposes, for no longer than necessary.
+      </p>
+
+      <div class="card">
+        Questions about this process? Contact <a href="mailto:help@spurth.com">help@spurth.com</a>.
+        See also our <a href="/privacy/">Privacy Policy</a> and
+        <a href="/terms/">Terms &amp; Conditions</a>.
+      </div>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,6 @@
+node_modules/
+web-build/
+prerender-output.log
+.env
+.env.*
+*.map

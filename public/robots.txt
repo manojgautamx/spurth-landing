@@ -1,0 +1,5 @@
+# Spurth — https://spurth.com (coming-soon page)
+User-agent: *
+Allow: /
+
+Sitemap: https://spurth.com/sitemap.xml
