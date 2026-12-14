@@ -656,6 +656,8 @@ export default function LandingPage() {
   const h2Head = head(isWide ? 44 : Math.min(28, Math.floor(avail / 10.4)));
   const statementHead = head(isWide ? 60 : Math.min(32, Math.floor(avail / 11)));
   const finalHead = head(isWide ? 46 : Math.min(30, Math.floor((avail - 40) / 13.1)));
+  // Phone hero illustration: the 460 px wide scatter, scaled to fit the screen.
+  const headScale = Math.min(1, avail / HEAD_SCATTER_W);
   const [openFaq, setOpenFaq] = useState(null);
   const scrollY = useRef(new Animated.Value(0)).current;
   const scrollOffsetRef = useRef(0);
@@ -784,7 +786,7 @@ export default function LandingPage() {
 
       {/* HERO */}
       <Section style={{ marginTop: isWide ? 72 : 40 }}>
-        <View style={[styles.heroTopRow, !isWide && { flexDirection: 'column' }]}>
+        <View style={[styles.heroTopRow, !isWide && { flexDirection: 'column', alignItems: 'stretch', gap: 28 }]}>
           <View style={{ flex: 1, maxWidth: isWide ? 660 : undefined }}>
             <Text style={[styles.h1, heroHead]}>
               {isWide ? 'Find something' : 'Find\nsomething'}{'\n'}worth doing.{'\n'}
@@ -795,9 +797,27 @@ export default function LandingPage() {
             </Animated.Text>
           </View>
 
-          {isWide && (
+          {isWide ? (
             <View style={styles.heroSideCol}>
               <HeadsCloud style={[styles.heroSideIllus, heroImgStyle]} reduced={reduced} />
+            </View>
+          ) : (
+            // Phones: the same 460 x 380 scatter (heads are placed in pixels), shrunk
+            // to the screen width. The outer box takes the scaled size in the layout;
+            // the inner one is the full-size canvas scaled into its top-left corner.
+            <View style={{ width: HEAD_SCATTER_W * headScale, height: HEAD_SCATTER_H * headScale, alignSelf: 'center' }}>
+              <View
+                style={{
+                  position: 'absolute', left: 0, top: 0, width: HEAD_SCATTER_W, height: HEAD_SCATTER_H,
+                  transform: [
+                    { translateX: (-HEAD_SCATTER_W * (1 - headScale)) / 2 },
+                    { translateY: (-HEAD_SCATTER_H * (1 - headScale)) / 2 },
+                    { scale: headScale },
+                  ],
+                }}
+              >
+                <HeadsCloud style={[{ width: '100%', height: '100%' }, heroImgStyle]} reduced={reduced} />
+              </View>
             </View>
           )}
         </View>
@@ -923,7 +943,6 @@ export default function LandingPage() {
                 <Text style={styles.goCaption}>They find you</Text>
               </View>
             </View>
-            <Text style={styles.goNote}>Illustration. The final screens may look different.</Text>
           </View>
         </View>
       </Section>
@@ -1112,7 +1131,6 @@ const styles = StyleSheet.create({
   goCardRow: { flexDirection: 'row', gap: 24, alignItems: 'flex-start' },
   goCardCol: { minWidth: 0, gap: 16 },
   goCaption: { color: MUTE, fontSize: 13, fontFamily: Fonts.semibold, alignSelf: 'center' },
-  goNote: { color: '#5E5E68', fontSize: 11.5, fontFamily: Fonts.regular, marginTop: 28, alignSelf: 'center', textAlign: 'center' },
 
   // Statement
   statement: { overflow: 'hidden', justifyContent: 'center' },

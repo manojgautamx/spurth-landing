@@ -25,9 +25,9 @@ user agent and download the `latin` woff2 it lists.
 `src/GoWithCards.js` draws two small illustrations of the idea: the card you fill in when you reshare
 an activity (how many people, where to meet), and the list where others find you and join. They are
 deliberately plain: the app's Go With screens are still a draft, so these are not copies of them, and
-the page says "Illustration. The final screens may look different." They aren't interactive and are
-hidden from assistive tech. The names and event details are sample content. Keep them simple: no
-phone frame, no glow, no gradients.
+the page carries no caption about it. They aren't interactive and are hidden from assistive tech.
+The names and event details are sample content. Keep them simple: no phone frame, no glow, no
+gradients.
 
 ## The Kathmandu map
 
