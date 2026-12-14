@@ -2,26 +2,29 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Spurth — Find people to do things with. Coming soon.</title>
+    <title>Spurth: find things to do nearby. Coming soon.</title>
     <link rel="icon" type="image/png" href="/favicon.png" />
+    <!-- The headline font, fetched up front so the hero doesn't flash in a fallback face first. -->
+    <link rel="preload" href="/fonts/Syne-latin.woff2" as="font" type="font/woff2" crossorigin />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
 
     <meta
       name="description"
-      content="Spurth is coming soon: a place to find people nearby to actually do things with — a run, a game, a jam, a climb."
+      content="Spurth is coming soon. Things to do nearby, and people to do them with."
     />
     <link rel="canonical" href="https://spurth.com/" />
-    <meta name="theme-color" content="#0a0a0a" />
+    <meta name="theme-color" content="#0a0a0c" />
+    <meta name="color-scheme" content="dark" />
 
     <!-- Shared links used to render as a bare URL with no title, blurb or
          image, on every platform people share on. -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Spurth" />
     <meta property="og:url" content="https://spurth.com/" />
-    <meta property="og:title" content="Spurth — Find people to do things with. Coming soon." />
+    <meta property="og:title" content="Spurth: find things to do nearby. Coming soon." />
     <meta
       property="og:description"
-      content="Coming soon: find people nearby to actually do things with — a run, a game, a jam, a climb."
+      content="Coming soon. Things to do nearby, and people to do them with."
     />
     <meta property="og:image" content="https://spurth.com/og-image.png" />
     <meta property="og:image:width" content="1200" />
@@ -30,10 +33,10 @@
     <meta property="og:locale" content="en_US" />
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Spurth — Find people to do things with. Coming soon." />
+    <meta name="twitter:title" content="Spurth: find things to do nearby. Coming soon." />
     <meta
       name="twitter:description"
-      content="Coming soon: find people nearby to actually do things with — a run, a game, a jam, a climb."
+      content="Coming soon. Things to do nearby, and people to do them with."
     />
     <meta name="twitter:image" content="https://spurth.com/og-image.png" />
 
@@ -42,16 +45,30 @@
     </script>
 
     <style>
+      /* The page is one full-height scroll view (the scroll-linked motion
+         reads its offset), so the document itself never scrolls. */
       html, body, #root {
         height: 100%;
         margin: 0;
         padding: 0;
       }
       body {
-        background-color: #0a0a0a;
+        background-color: #0a0a0c;
       }
       #root {
         display: flex;
+      }
+      /* Nav and footer links: quiet by default, clear on hover and keyboard focus. */
+      a.link {
+        transition: color 150ms ease-out;
+      }
+      a.link:hover {
+        color: #f4f4f6 !important;
+      }
+      a.link:focus-visible {
+        outline: 2px solid #90e7e2;
+        outline-offset: 4px;
+        border-radius: 4px;
       }
     </style>
   </head>

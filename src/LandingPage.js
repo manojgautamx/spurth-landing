@@ -2,8 +2,9 @@
 //
 // Copied from the main app's LandingScreen. The product is not live, so this
 // build has no way into it: no Log in / Sign Up, no "Explore"/"Create"
-// buttons, no blog (which needed the API). Every call to action is a
-// "Coming soon" badge instead. Nothing here talks to a backend.
+// buttons, no blog (which needed the API), and no testimonials (nobody has
+// used it yet). "Coming soon" is said in plain type, in the headline and the
+// closing box, not as a button or badge. Nothing here talks to a backend.
 //
 // Implements the "Spurth Landing.dc.html" design pulled from claude.ai/design
 // (project 1abe1348-be64-4b4c-bb5e-36bd5820242e). That file's <image-slot>
@@ -16,12 +17,14 @@
 // illustrations (character.png, placeholder.png, the SVG map) are untouched
 // — only the photographic images were sourced this way.
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, Animated, Easing, Dimensions } from 'react-native';
-import Svg, { Rect, Path, Circle, G, Line } from 'react-native-svg';
+import { View, Text, Image, TouchableOpacity, StyleSheet, Animated, Easing, Dimensions, useWindowDimensions } from 'react-native';
+import Svg, { Rect, Path, G, Line } from 'react-native-svg';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import LinearGradient from 'react-native-linear-gradient';
 import { Fonts } from './theme/fonts';
 import { useIsWideWeb } from './responsive';
+import { MAP_SIZE, VIEWS, placeInView, metersToUnits, loadMapPaths } from './kathmanduMap';
+import { ReshareCard, FindMateCard } from './GoWithCards';
 
 const LOGO_RATIO = 1862 / 489;
 function Logo({ height = 28 }) {
@@ -35,10 +38,7 @@ function Logo({ height = 28 }) {
 }
 
 const ACCENT = '#6C5CE7';
-// The colour PostCard.js gives a liked post's flame.
-const FIRE = '#FF6B35';
 const TEAL = '#90E7E2'; // secondary accent — used sparingly, alongside ACCENT not instead of it
-const BRAND_TEAL = '#2CB9B0'; // deeper teal for the final CTA button
 const BG = '#0A0A0C';
 const SURFACE = '#121216';
 const RAISE = '#17171D';
@@ -60,12 +60,6 @@ const PHOTO_IDS = {
   catArts: '1595351298020-038700609878',            // pottery wheel
   catLifestyle: '1758272133395-b0f83eb6f554',       // rooftop gathering, city view
   catTech: '1631350397792-8e0c2de5b637',            // hackathon / coding together
-  expFutsal: '1630420598913-44208d36f9af',          // futsal, different angle from catSports
-  expBus: '1570714436355-2556087f0912',             // looking out a bus window
-  expPottery: '1609881583302-61548332039c',         // hands shaping clay
-  expHike: '1506748566756-07746caecd61',            // hikers silhouetted at sunrise
-  expTea: '1604881988758-f76ad2f7aac1',             // two people with mugs, chatting
-  expGamingNight: '1696710257827-75e2e5954059',     // lit gaming setup at night
   statement: '1496275068113-fff8c90750d1',          // group silhouetted walking at golden hour
   catEducation: '1758270705518-b61b40527e76',       // students collaborating around a laptop
 };
@@ -91,56 +85,82 @@ const CATEGORIES = {
   education: { label: 'Education', sub: 'Study rooms, language swaps, weekend workshops.', img: photo('catEducation', 700, 400) },
 };
 
-const NEARBY_DOTS = [
-  { left: '26%', top: '22%', label: 'Pickup futsal · 12 going' },
-  { left: '63%', top: '16%', label: 'Study room, open now' },
-  { left: '70%', top: '62%', label: 'Sunset bouldering' },
-  { left: '18%', top: '70%', label: 'Board games night' },
+// The map is central Kathmandu (real streets from OpenStreetMap), and these are
+// things people there really do, in the places they do them. Coordinates were
+// checked against the same map data.
+// Map colours: neutral greys that step up with road size, a muted blue for the
+// rivers and a barely-there green for parks. No brand purple on the map.
+const MAP = {
+  land: '#0E0E11',
+  park: '#122019',
+  water: '#10222B',
+  river: '#1F4B5E',
+  apron: '#17171B',
+  minor: '#25252B',
+  tertiary: '#33333B',
+  secondary: '#44444E',
+  primary: '#5A5A66',
+};
+// Dark halo behind map type so it reads over streets without a box.
+const MAP_HALO = '0 0 3px #0E0E11, 0 0 6px #0E0E11, 0 0 10px #0E0E11';
+const NEARBY = [
+  { activity: 'Sunrise climb', place: 'Swayambhu', lat: 27.7149, lon: 85.2904 },
+  // House of Music, the live-music bar in Thamel (OSM: 27.7174, 85.3132).
+  { activity: 'Concert', place: 'Thamel', lat: 27.7174, lon: 85.3132 },
+  { activity: 'Heritage walk', place: 'Basantapur', lat: 27.7043, lon: 85.3066 },
+  { activity: 'Morning run', place: 'Tundikhel', lat: 27.7001, lon: 85.315 },
+  // "Manoranjan Park and Badminton Court", a named badminton pitch in OSM.
+  { activity: 'Badminton session', place: 'Manoranjan Park', lat: 27.6968, lon: 85.3297 },
+  { activity: 'Futsal', place: 'Baneshwor', lat: 27.6896, lon: 85.3356 },
+  { activity: 'Evening kora', place: 'Boudha', lat: 27.7214, lon: 85.362 },
+];
+// Quiet orientation labels, no activity attached.
+const MAP_LABELS = [
+  { text: 'PASHUPATI', lat: 27.7109, lon: 85.3487 },
+  { text: 'AIRPORT', lat: 27.6966, lon: 85.3591 },
+  { text: 'Bagmati', lat: 27.6893, lon: 85.3015, river: true },
+  { text: 'Bishnumati', lat: 27.7122, lon: 85.3035, river: true },
+];
+
+const GO_WITH_POINTS = [
+  { title: 'Reshare it with a note', body: "Pick any activity you want to go to. Say how many people you'd like with you, up to five, and where to meet before." },
+  { title: 'Join someone instead', body: 'People looking for company show up in the Go With feed. Join them and you both get a spot in the event.' },
+  { title: 'Post it afterwards', body: "When it's over, share photos and a few words, linked back to the activity so the next person can see how it went." },
 ];
 
 const FAQS = [
-  { q: 'Is Spurth free to use?', a: "Discovering, joining and creating activities is free. Some hosts charge for their own costs — venue, gear, entry — and that's shown on the activity before you join." },
-  { q: 'Do I have to know someone to join?', a: "No. Most people arrive on their own. You can see who else is going and what they're into before you commit." },
-  { q: 'Is my exact location shared?', a: 'No. Spurth uses an approximate area to sort activities by distance. Precise meeting points are only visible to people who have joined.' },
-  { q: 'What are Experiences?', a: 'Posts made after an activity — photos and a few words, linked back to the activity they came from, so the next person can find it and join.' },
-  { q: 'Can I make my activity invite-only?', a: "Yes. Toggle it on when you create the activity — anyone else has to request to join and you approve them, while people you invite directly get in right away." },
-  { q: 'What if I need to cancel or reschedule?', a: "Hosts can reschedule or cancel from the activity page any time. Everyone who's joined gets notified immediately." },
-  { q: 'Do I need to verify anything to host?', a: 'A quick phone verification, yes — it keeps events real. Joining an activity never requires it.' },
-  { q: 'Can I report something that seems off?', a: "Every activity, post, and profile has a report option, and it's reviewed by our team — not automatically hidden, so nothing disappears from one bad-faith report." },
+  { q: 'Is Spurth free to use?', a: "Finding, joining and hosting activities is free. If a host charges for a venue or gear, it's shown before you join." },
+  { q: 'Do I have to know someone to join?', a: "No. Most people turn up on their own, and you can see who else is going first." },
+  { q: 'Is my exact location shared?', a: 'No. Spurth uses an approximate area to sort by distance. The meeting point is only shown to people who have joined.' },
+  { q: 'Can I make my activity invite-only?', a: 'Yes. People you invite get straight in. Everyone else asks to join and you approve them.' },
+  { q: 'What if I need to cancel?', a: "Hosts can reschedule or cancel from the activity page. Everyone who joined is told straight away." },
+  { q: 'Can I report something that seems off?', a: "Every activity and profile has a report option. Our team reviews it, so one bad-faith report can't take something down." },
 ];
 
-function Section({ children, style }) {
-  return <View style={[styles.section, style]}>{children}</View>;
+// `id` is for the nav's scroll-to links. scrollMarginTop keeps the sticky nav
+// from covering the top of the section it scrolls to.
+function Section({ children, style, id }) {
+  return <View id={id} style={[styles.section, id && styles.sectionAnchor, style]}>{children}</View>;
 }
 
-// The page's only call to action. Not a button: there is nowhere to go yet.
-function ComingSoon({ label = 'Coming soon', size = 'md', style }) {
-  const big = size === 'lg';
-  return (
-    <View style={[styles.soonPill, big && styles.soonPillLg, style]} accessibilityRole="text">
-      <View style={[styles.soonDot, big && { width: 9, height: 9 }]} />
-      <Text style={[styles.soonText, big && { fontSize: 16 }]}>{label}</Text>
-    </View>
-  );
+function goTo(id, reduced) {
+  if (typeof document === 'undefined') return;
+  const el = document.getElementById(id);
+  if (el) el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
 }
 
-// The real feed's like button is a flame (PostCard.js), not a heart — these
-// marketing cards should show visitors the same thing they'll see once
-// they're inside.
-function LikeStat({ count, label, style, textStyle }) {
+// A real anchor (not Text) so it's a link for keyboard and crawlers; the click
+// scrolls the page's own scroll container smoothly instead of jumping.
+function NavLink({ to, label, reduced, style }) {
   return (
-    <View style={[styles.likeStat, style]}>
-      <Ionicons name="flame" size={14} color={FIRE} />
-      <Text style={[styles.expFooterText, textStyle]}>{count} · {label}</Text>
-    </View>
-  );
-}
-
-function InitialsAvatar({ text, size = 28, bg = '#2A2A33', color = '#ccc', style }) {
-  return (
-    <View style={[{ width: size, height: size, borderRadius: 99, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }, style]}>
-      <Text style={{ color, fontSize: size * 0.36, fontFamily: Fonts.bold }}>{text}</Text>
-    </View>
+    <a
+      href={`#${to}`}
+      className="link"
+      style={style || navAnchor}
+      onClick={(e) => { e.preventDefault(); goTo(to, reduced); }}
+    >
+      {label}
+    </a>
   );
 }
 
@@ -296,8 +316,37 @@ function ParallaxPhoto({ uri, height, scrollY, scrollOffsetRef, amount = 36, sty
   );
 }
 
+// True once the page has scrolled to within `distance` px of `top` (and stays
+// true). Used to fetch the map's street data just before it is needed.
+function useNearScroll(scrollY, scrollOffsetRef, top, distance) {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (near || top == null) return undefined;
+    if ((scrollOffsetRef.current || 0) + distance > top) { setNear(true); return undefined; }
+    const id = scrollY.addListener(({ value }) => { if (value + distance > top) setNear(true); });
+    return () => scrollY.removeListener(id);
+  }, [near, top, distance]);
+  return near;
+}
+
+// Drifts its child against the scroll (down the page it moves up for a
+// positive `amount`, or the other way for a negative one) so two neighbouring
+// phones slide past each other instead of moving as one block.
+function Drift({ children, scrollY, scrollOffsetRef, reduced, amount = 24 }) {
+  const viewportH = useViewportHeight();
+  const [ref, top] = useScrollTop(scrollOffsetRef);
+  const translateY = (reduced || top == null || amount === 0)
+    ? 0
+    : scrollY.interpolate({ inputRange: [top - viewportH, top + 700], outputRange: [amount, -amount], extrapolate: 'clamp' });
+  return (
+    <View ref={ref}>
+      <Animated.View style={{ transform: [{ translateY }] }}>{children}</Animated.View>
+    </View>
+  );
+}
+
 // The character floats free with no background panel: a continuous gentle
-// up-down bob (loops forever, like MapPulse below) suggests flight, layered
+// up-down bob (loops forever) suggests flight, layered
 // on top of the one-time scroll entrance passed in via `style`.
 function FlyingCharacter({ style, reduced, imgStyle }) {
   const bob = useRef(new Animated.Value(0)).current;
@@ -436,21 +485,131 @@ function HeadsCloud({ style, reduced }) {
   );
 }
 
-function MapPulse() {
-  const scale = useRef(new Animated.Value(1)).current;
-  const opacity = useRef(new Animated.Value(0.55)).current;
+// Central Kathmandu, drawn from real OpenStreetMap streets, rivers and parks
+// (src/kathmanduMapPaths.js, loaded as its own chunk). Activities and labels
+// are placed by real latitude/longitude, so the same data serves the wide crop
+// (Swayambhu to Boudha) and the phone crop (Thamel to Tundikhel and Anamnagar).
+//
+// Kept plain on purpose: neutral greys for streets, one muted blue for the
+// rivers, a white dot per activity, and type with a dark halo instead of boxes.
+// No glow, no pulse, no colour wash.
+function KathmanduMap({ isWide, near, mapRef, mapRiseStyle, mapDotStyle }) {
+  const view = isWide ? VIEWS.wide : VIEWS.narrow;
+  // The street geometry is its own chunk; fetch it once the map is near.
+  const [paths, setPaths] = useState(null);
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.parallel([
-        Animated.timing(scale, { toValue: 2.4, duration: 2600, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-        Animated.timing(opacity, { toValue: 0, duration: 2600, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, []);
+    if (near && !paths) loadMapPaths().then(setPaths).catch((e) => console.warn('Kathmandu map data did not load', e));
+  }, [near]);
+  const inside = (p) => p.left > 3 && p.left < 97 && p.top > 4 && p.top < 96;
+
+  // Left to right, so the dots appear as a sweep across the city.
+  const items = NEARBY
+    .map((p) => ({ ...p, ...placeInView(view, p.lat, p.lon) }))
+    .filter(inside)
+    .sort((a, b) => a.left - b.left);
+  const labels = MAP_LABELS
+    .map((p) => ({ ...p, ...placeInView(view, p.lat, p.lon) }))
+    .filter(inside);
+  // Measured, so the scale bar is exactly 1 km wide at whatever width the box renders.
+  const [boxW, setBoxW] = useState(0);
+  const kmPx = (metersToUnits(1000) / view.w) * boxW;
+
   return (
-    <Animated.View style={[styles.mapPinPulse, { transform: [{ scale }], opacity }]} />
+    <View
+      ref={mapRef}
+      onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}
+      style={[styles.mapBox, { aspectRatio: view.w / view.h }]}
+    >
+      <Animated.View style={[StyleSheet.absoluteFillObject, mapRiseStyle]}>
+        <Svg
+          width="100%" height="100%"
+          viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
+          preserveAspectRatio="xMidYMid slice"
+          style={StyleSheet.absoluteFillObject}
+        >
+          <Rect x={0} y={0} width={MAP_SIZE.width} height={MAP_SIZE.height} fill={MAP.land} />
+          {/* Land first, then water, then streets from smallest to largest. */}
+          {paths && (
+            <>
+            <Path d={paths.grass} fill={MAP.park} />
+            <Path d={paths.wood} fill={MAP.park} />
+            <Path d={paths.pitch} fill={MAP.park} />
+            <Path d={paths.apron} fill={MAP.apron} />
+            <Path d={paths.water} fill={MAP.water} />
+            <G stroke={MAP.river} strokeLinecap="round" strokeLinejoin="round" fill="none">
+              <Path d={paths.stream} strokeWidth={1.2} />
+              <Path d={paths.river} strokeWidth={3.2} />
+            </G>
+            <G strokeLinecap="round" strokeLinejoin="round" fill="none">
+              <Path d={paths.minor} stroke={MAP.minor} strokeWidth={0.9} />
+              <Path d={paths.taxiway} stroke={MAP.tertiary} strokeWidth={2.4} />
+              <Path d={paths.runway} stroke={MAP.secondary} strokeWidth={6} />
+              <Path d={paths.tertiary} stroke={MAP.tertiary} strokeWidth={1.5} />
+              <Path d={paths.secondary} stroke={MAP.secondary} strokeWidth={2.2} />
+              <Path d={paths.primary} stroke={MAP.primary} strokeWidth={3} />
+              <Path d={paths.motorway} stroke={MAP.primary} strokeWidth={3.6} />
+            </G>
+            </>
+          )}
+        </Svg>
+
+        {labels.map((p) => (
+          <Text
+            key={p.text}
+            pointerEvents="none"
+            style={[styles.mapPlaceLabel, p.river && styles.mapRiverLabel, { left: `${p.left}%`, top: `${p.top}%` }]}
+          >
+            {p.text}
+          </Text>
+        ))}
+
+        {/* Each activity appears in turn, left to right. */}
+        {items.map((p, i) => {
+          // Put the label on whichever side of the dot has room for it.
+          const w = boxW || (isWide ? 1200 : 350);
+          const labelW = Math.max(p.activity.length * 7.4, p.place.length * 6.2) + 10;
+          const flip = (p.left / 100) * w + 14 + labelW > w - 8;
+          const step = mapDotStyle(i);
+          return (
+            <React.Fragment key={p.activity}>
+              <Animated.View
+                pointerEvents="none"
+                style={[styles.mapDot, { left: `${p.left}%`, top: `${p.top}%` }, step]}
+              />
+              {/* Type only fades: scaling text up from small looks cheap. */}
+              <Animated.View
+                pointerEvents="none"
+                style={[
+                  styles.mapLabel,
+                  flip
+                    ? { right: `${100 - p.left}%`, marginRight: 13, alignItems: 'flex-end' }
+                    : { left: `${p.left}%`, marginLeft: 13, alignItems: 'flex-start' },
+                  { top: `${p.top}%`, opacity: step.opacity },
+                ]}
+              >
+                <Text style={styles.mapLabelText} numberOfLines={1}>{p.activity}</Text>
+                <Text style={styles.mapLabelPlace} numberOfLines={1}>{p.place}</Text>
+              </Animated.View>
+            </React.Fragment>
+          );
+        })}
+
+        {/* Scale bar and the credit OpenStreetMap's licence requires. */}
+        <View style={styles.mapScale} pointerEvents="none">
+          <Text style={styles.mapScaleText}>1 km</Text>
+          <View style={[styles.mapScaleBar, { width: Math.max(kmPx, 8) }]} />
+        </View>
+        <a
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="link"
+          style={mapCredit}
+        >
+          © OpenStreetMap contributors
+        </a>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -487,6 +646,16 @@ function FaqItem({ f, open, onPress, isWide }) {
 
 export default function LandingPage() {
   const isWide = useIsWideWeb();
+  // Syne at 800 is wide (about 12 em for "Find something"), so headline sizes are
+  // picked to fit. On a phone they follow the screen width, so the widest line
+  // still fits at 320 px as well as at 430.
+  const { width: winW } = useWindowDimensions();
+  const avail = Math.max(240, winW - 40);
+  const head = (size) => ({ fontSize: size, lineHeight: Math.round(size * 1.12) });
+  const heroHead = head(isWide ? 52 : Math.min(34, Math.floor(avail / 10.9)));
+  const h2Head = head(isWide ? 44 : Math.min(28, Math.floor(avail / 10.4)));
+  const statementHead = head(isWide ? 60 : Math.min(32, Math.floor(avail / 11)));
+  const finalHead = head(isWide ? 46 : Math.min(30, Math.floor((avail - 40) / 13.1)));
   const [openFaq, setOpenFaq] = useState(null);
   const scrollY = useRef(new Animated.Value(0)).current;
   const scrollOffsetRef = useRef(0);
@@ -529,6 +698,7 @@ export default function LandingPage() {
   // Nearby map — rises into place, then its ambient "something's
   // happening" dots light up one after another instead of all at once.
   const [mapRef, mapTop] = useScrollTop(scrollOffsetRef);
+  const mapNear = useNearScroll(scrollY, scrollOffsetRef, mapTop, viewportH * 2.5);
   const mapProgress = (reduced || mapTop == null) ? null : scrollY.interpolate({
     inputRange: [mapTop - viewportH * 0.75, mapTop - viewportH * 0.3],
     outputRange: [0, 1],
@@ -536,7 +706,7 @@ export default function LandingPage() {
   });
   const mapRiseStyle = { opacity: settle(mapProgress, reduced, 0, 1), transform: [{ translateY: settle(mapProgress, reduced, 46, 0) }] };
   const mapDotStyle = (i) => {
-    const d = i * 0.18;
+    const d = i * 0.1; // 7 dots must all finish inside the 0-1 range
     if (reduced) return { opacity: 1, transform: [{ scale: 1 }] };
     if (mapProgress == null) return { opacity: 0, transform: [{ scale: 0.4 }] };
     const o = mapProgress.interpolate({ inputRange: [d, Math.min(1, d + 0.35)], outputRange: [0, 1], extrapolate: 'clamp' });
@@ -603,15 +773,12 @@ export default function LandingPage() {
           </View>
           {isWide && (
             <View style={styles.navLinks}>
-              <Text style={styles.navLink}>Activities</Text>
-              <Text style={styles.navLink}>How it works</Text>
-              <Text style={styles.navLink}>Experiences</Text>
-              <Text style={styles.navLink}>Nearby</Text>
+              <NavLink to="activities" label="Activities" reduced={reduced} />
+              <NavLink to="story" label="How it works" reduced={reduced} />
+              <NavLink to="go-with" label="Go with" reduced={reduced} />
+              <NavLink to="nearby" label="Nearby" reduced={reduced} />
             </View>
           )}
-          <View style={styles.navActions}>
-            <ComingSoon />
-          </View>
         </Section>
       </View>
 
@@ -619,13 +786,13 @@ export default function LandingPage() {
       <Section style={{ marginTop: isWide ? 72 : 40 }}>
         <View style={[styles.heroTopRow, !isWide && { flexDirection: 'column' }]}>
           <View style={{ flex: 1, maxWidth: isWide ? 660 : undefined }}>
-            <Text style={[styles.h1, { fontSize: isWide ? 72 : 42 }]}>Find something{'\n'}worth doing.</Text>
+            <Text style={[styles.h1, heroHead]}>
+              {isWide ? 'Find something' : 'Find\nsomething'}{'\n'}worth doing.{'\n'}
+              <Text style={{ color: ACCENT }}>Coming soon.</Text>
+            </Text>
             <Animated.Text style={[styles.lead, heroLeadStyle]}>
-              Discover activities around you, meet people who are into the same things, and make experiences worth sharing.
+              Discover activities around you, meet people who are into the same things, and make plans worth sharing.
             </Animated.Text>
-            <View style={styles.heroCtaRow}>
-              <ComingSoon size="lg" label="Coming soon" />
-            </View>
           </View>
 
           {isWide && (
@@ -639,7 +806,7 @@ export default function LandingPage() {
       {/* ACTIVITIES */}
       <Section id="activities" style={{ marginTop: isWide ? 120 : 80 }}>
         <View style={[styles.rowBetween, !isWide && { flexDirection: 'column', alignItems: 'flex-start' }]}>
-          <Text style={[styles.h2, { fontSize: isWide ? 62 : 34 }]}>Whatever you're into.</Text>
+          <Text style={[styles.h2, h2Head]}>Whatever you're into.</Text>
           <Text style={[styles.leadSmall, { maxWidth: 330, marginTop: isWide ? 0 : 12 }]}>
             Seven worlds, one feed. Follow the ones you care about and Spurth keeps them close.
           </Text>
@@ -712,107 +879,58 @@ export default function LandingPage() {
         </View>
       </Section>
 
-      {/* EXPERIENCES */}
-      <View id="experiences" style={[styles.expBand, { marginTop: isWide ? 140 : 80 }]}>
-        <Section>
-          <View style={[styles.rowBetween, !isWide && { flexDirection: 'column', alignItems: 'flex-start' }]}>
-            <Text style={[styles.h2, { fontSize: isWide ? 46 : 30, maxWidth: 640 }]}>
-              Every experience starts{isWide ? '\n' : ' '}with an activity.
-            </Text>
+      {/* GO WITH — reshare an activity to find someone to go with, then post
+          about it afterwards. The phones are previews of the app's draft
+          screens, labelled as such, and drift against the scroll. */}
+      <Section id="go-with" style={{ marginTop: isWide ? 140 : 80 }}>
+        <View style={[styles.goRow, !isWide && { flexDirection: 'column', gap: 48 }]}>
+          <View style={[styles.goCopy, isWide && { flex: 1, minWidth: 250 }]}>
+            <Reveal scrollY={scrollY} scrollOffsetRef={scrollOffsetRef} reduced={reduced} from="up" distance={24}>
+              <Text style={[styles.h2, h2Head]}>Don't go alone.</Text>
+              <Text style={[styles.leadSmall, { marginTop: 14, maxWidth: 400 }]}>
+                See something you want to go to? Reshare it and find someone to go with.
+              </Text>
+            </Reveal>
+            {GO_WITH_POINTS.map((p, i) => (
+              <Reveal
+                key={p.title}
+                scrollY={scrollY} scrollOffsetRef={scrollOffsetRef} reduced={reduced}
+                from="up" distance={22} delay={i * 70}
+                innerStyle={styles.goPoint}
+              >
+                <Text style={styles.goPointTitle}>{p.title}</Text>
+                <Text style={styles.goPointBody}>{p.body}</Text>
+              </Reveal>
+            ))}
           </View>
 
-          <View style={[styles.expGrid, !isWide && { flexDirection: 'column' }]}>
-            {/* Column 1 */}
-            <View style={[styles.expCol, isWide && { width: '24%' }]}>
-              <Reveal scrollY={scrollY} scrollOffsetRef={scrollOffsetRef} reduced={reduced} from="left" rotateFrom={8} rotateTo={1.2} delay={0} innerStyle={styles.expCard}>
-                <View style={styles.expImageWrap}>
-                  <Image source={{ uri: photo('expFutsal', 500, 460) }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
-                </View>
-                <View style={{ padding: 15 }}>
-                  <View style={styles.expHeader}>
-                    <InitialsAvatar text="AR" size={28} bg="#33323F" />
-                    <Text style={styles.expUser}>Aarav R. <Text style={styles.expUserTime}>· 2h</Text></Text>
-                  </View>
-                  <Text style={styles.expQuote}>"Turned up alone to a 6 a-side and left with a WhatsApp group of nine."</Text>
-                  <View style={styles.expFooter}>
-                    <Ionicons name="flame" size={14} color={FIRE} />
-                    <Text style={styles.expFooterText}>214 · linked to <Text style={{ color: '#DEDEE4', fontFamily: Fonts.semibold }}>Sunday 6 a-side</Text></Text>
-                  </View>
-                </View>
-              </Reveal>
-              <Reveal scrollY={scrollY} scrollOffsetRef={scrollOffsetRef} reduced={reduced} from="left" rotateFrom={-10} rotateTo={-1.6} delay={54} style={{ height: 180 }} innerStyle={[styles.expPhotoOnly, { height: 180 }]}>
-                <Image source={{ uri: photo('expBus', 500, 380) }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
-              </Reveal>
+          <View style={[styles.goCards, isWide ? { flex: 1.5, minWidth: 0 } : { width: '100%' }]}>
+            <View style={[styles.goCardRow, !isWide && { flexDirection: 'column', alignItems: 'stretch', gap: 36 }]}>
+              <View style={[styles.goCardCol, isWide && { flex: 1 }]}>
+                <Reveal scrollY={scrollY} scrollOffsetRef={scrollOffsetRef} reduced={reduced} from="left" distance={isWide ? 50 : 24}>
+                  <Drift scrollY={scrollY} scrollOffsetRef={scrollOffsetRef} reduced={reduced} amount={isWide ? 22 : 0}>
+                    <ReshareCard />
+                  </Drift>
+                </Reveal>
+                <Text style={styles.goCaption}>You reshare it</Text>
+              </View>
+              <View style={[styles.goCardCol, isWide && { flex: 1, marginTop: 72 }]}>
+                <Reveal scrollY={scrollY} scrollOffsetRef={scrollOffsetRef} reduced={reduced} from="right" distance={isWide ? 50 : 24} delay={90}>
+                  <Drift scrollY={scrollY} scrollOffsetRef={scrollOffsetRef} reduced={reduced} amount={isWide ? -22 : 0}>
+                    <FindMateCard />
+                  </Drift>
+                </Reveal>
+                <Text style={styles.goCaption}>They find you</Text>
+              </View>
             </View>
-
-            {/* Column 2 */}
-            <View style={[styles.expCol, isWide && { width: '24%', marginTop: 34 }]}>
-              <Reveal scrollY={scrollY} scrollOffsetRef={scrollOffsetRef} reduced={reduced} from="up" rotateFrom={-9} rotateTo={-1.4} delay={17} innerStyle={styles.expHighlightCard}>
-                <View style={styles.expHeader}>
-                  <InitialsAvatar text="PL" size={28} bg="rgba(20,20,25,0.1)" color="#141419" />
-                  <Text style={[styles.expUser, { color: '#141419' }]}>Prisha L. <Text style={[styles.expUserTime, { color: 'rgba(20,20,25,0.55)' }]}>· yesterday</Text></Text>
-                </View>
-                <Text style={styles.expHighlightQuote}>"I moved here in March and knew nobody. Fourteen activities later my weekends are full."</Text>
-                <View style={[styles.expFooter, { borderTopWidth: 0, marginTop: 16, paddingTop: 0 }]}>
-                  <LikeStat count="512" label="Pottery, beginners" textStyle={{ color: ACCENT, fontFamily: Fonts.semibold }} />
-                </View>
-              </Reveal>
-              <Reveal scrollY={scrollY} scrollOffsetRef={scrollOffsetRef} reduced={reduced} from="up" rotateFrom={8} rotateTo={1.1} delay={70} style={{ height: 300 }} innerStyle={[styles.expPhotoOnly, { height: 300 }]}>
-                <Image source={{ uri: photo('expPottery', 500, 620) }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
-              </Reveal>
-              <Reveal scrollY={scrollY} scrollOffsetRef={scrollOffsetRef} reduced={reduced} from="up" rotateFrom={-7} rotateTo={-0.9} delay={125} innerStyle={[styles.expCard, { padding: 18 }]}>
-                <View style={styles.expHeader}>
-                  <InitialsAvatar text="KT" size={28} bg="#2E2E38" />
-                  <Text style={styles.expUser}>Kiran T. <Text style={styles.expUserTime}>· 3d</Text></Text>
-                </View>
-                <Text style={styles.expQuote}>"Hosted a chess table in the park expecting two people. Sixteen showed up."</Text>
-                <LikeStat count="189" label="Chess in the park" style={{ marginTop: 12 }} />
-              </Reveal>
-            </View>
-
-            {/* Column 3 */}
-            <View style={[styles.expCol, isWide && { width: '24%' }]}>
-              <Reveal scrollY={scrollY} scrollOffsetRef={scrollOffsetRef} reduced={reduced} from="right" rotateFrom={-9} rotateTo={-1.2} delay={33} style={{ height: 320 }} innerStyle={[styles.expPhotoOnly, { height: 320 }]}>
-                <Image source={{ uri: photo('expHike', 500, 660) }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
-                <View style={styles.expPhotoOverlay}>
-                  <Text style={styles.expPhotoOverlayTitle}>Sunrise hike to Shivapuri</Text>
-                  <Text style={styles.expPhotoOverlaySub}>23 went · 41 photos shared</Text>
-                </View>
-              </Reveal>
-              <Reveal scrollY={scrollY} scrollOffsetRef={scrollOffsetRef} reduced={reduced} from="right" rotateFrom={9} rotateTo={1.3} delay={87} innerStyle={[styles.expCard, { padding: 18 }]}>
-                <View style={styles.expHeader}>
-                  <InitialsAvatar text="SM" size={28} bg="#46445A" />
-                  <Text style={styles.expUser}>Sneha M. <Text style={styles.expUserTime}>· 5d</Text></Text>
-                </View>
-                <Text style={styles.expQuote}>"Left the house at 4 a.m. with five strangers. Watched the valley wake up."</Text>
-                <LikeStat count="331" label="Sunrise hike to Shivapuri" style={{ marginTop: 12 }} />
-              </Reveal>
-              <Reveal scrollY={scrollY} scrollOffsetRef={scrollOffsetRef} reduced={reduced} from="right" rotateFrom={10} rotateTo={1.5} delay={140} style={{ height: 170 }} innerStyle={[styles.expPhotoOnly, { height: 170 }]}>
-                <Image source={{ uri: photo('expTea', 500, 340) }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
-              </Reveal>
-            </View>
-
-            {/* Column 4 */}
-            <View style={[styles.expCol, isWide && { width: '24%', marginTop: 52 }]}>
-              <Reveal scrollY={scrollY} scrollOffsetRef={scrollOffsetRef} reduced={reduced} from="down" rotateFrom={-8} rotateTo={-1.1} delay={50} style={{ height: 260 }} innerStyle={[styles.expPhotoOnly, { height: 260 }]}>
-                <Image source={{ uri: photo('expGamingNight', 500, 520) }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
-              </Reveal>
-              <Reveal scrollY={scrollY} scrollOffsetRef={scrollOffsetRef} reduced={reduced} from="down" rotateFrom={-9} rotateTo={-1.4} delay={104} innerStyle={[styles.expCard, { padding: 18 }]}>
-                <View style={styles.expHeader}>
-                  <InitialsAvatar text="DJ" size={28} bg="#3A3947" />
-                  <Text style={styles.expUser}>Dev J. <Text style={styles.expUserTime}>· 1w</Text></Text>
-                </View>
-                <Text style={styles.expQuote}>"Found a 5-stack that actually communicates. We've played every Friday since."</Text>
-                <LikeStat count="96" label="Valorant 5-stack" style={{ marginTop: 12 }} />
-              </Reveal>
-            </View>
+            <Text style={styles.goNote}>Illustration. The final screens may look different.</Text>
           </View>
-        </Section>
-      </View>
+        </View>
+      </Section>
 
       {/* BRAND STATEMENT — cinematic: image de-zooms as it crosses the
           viewport rather than just fading in. */}
-      <View ref={stmtRef} style={[styles.statement, { height: stmtHeight }]}>
+      <View ref={stmtRef} style={[styles.statement, { height: stmtHeight, marginTop: isWide ? 140 : 80 }]}>
         <Animated.Image
           source={{ uri: photo('statement', 1400, 700) }}
           style={[StyleSheet.absoluteFillObject, { transform: [{ scale: stmtImgScale }] }]}
@@ -827,7 +945,7 @@ export default function LandingPage() {
           />
         </Animated.View>
         <Animated.View style={[styles.statementInner, { transform: [{ translateY: stmtTextTranslate }] }]}>
-          <Text style={[styles.statementText, { fontSize: isWide ? 64 : 34 }]}>
+          <Text style={[styles.statementText, statementHead]}>
             Less scrolling.{'\n'}<Text style={{ color: TEAL }}>More doing.</Text>
           </Text>
         </Animated.View>
@@ -836,49 +954,12 @@ export default function LandingPage() {
       {/* NEARBY */}
       <Section id="nearby" style={{ marginTop: isWide ? 140 : 80 }}>
         <View style={[styles.rowBetween, !isWide && { flexDirection: 'column', alignItems: 'flex-start' }]}>
-          <View style={{ maxWidth: 520 }}>
-            <Text style={[styles.h2, { fontSize: isWide ? 58 : 30 }]}>Something is happening near you.</Text>
+          <View style={{ maxWidth: 900 }}>
+            <Text style={[styles.h2, h2Head]}>Something is happening near you.</Text>
           </View>
         </View>
 
-        <View ref={mapRef} style={[styles.mapBox, { height: isWide ? 560 : 340 }]}>
-          <Animated.View style={[StyleSheet.absoluteFillObject, mapRiseStyle]}>
-            <Svg width="100%" height="100%" viewBox="0 0 1200 560" preserveAspectRatio="none" style={StyleSheet.absoluteFillObject}>
-              <Rect width="1200" height="560" fill="#0C0C10" />
-              <G stroke="#1B1B22" strokeWidth="1">
-                <Path d="M0 90H1200M0 210H1200M0 330H1200M0 450H1200" />
-                <Path d="M120 0V560M300 0V560M480 0V560M660 0V560M840 0V560M1020 0V560" />
-              </G>
-              <G stroke="#23232C" strokeWidth="7" strokeLinecap="round" fill="none">
-                <Path d="M-20 300 Q 280 250 520 320 T 1220 260" />
-                <Path d="M400 -20 Q 460 200 380 380 T 460 580" />
-                <Path d="M760 -20 L 820 560" />
-                <Path d="M0 470 L 1200 430" />
-              </G>
-              <Path d="M60 60 L 260 40 L 300 170 L 90 200 Z" fill="#12131A" stroke="#1F2029" />
-              <Path d="M900 340 L 1140 320 L 1180 500 L 940 520 Z" fill="#101519" stroke="#1B2228" />
-              <Circle cx="600" cy="280" r="150" fill={ACCENT} fillOpacity={0.07} />
-              <Circle cx="600" cy="280" r="150" fill="none" stroke={ACCENT} strokeOpacity={0.22} strokeDasharray="6 8" />
-            </Svg>
-
-            <View style={styles.mapPin} pointerEvents="none">
-              <MapPulse />
-              <View style={styles.mapPinDot} />
-            </View>
-
-            {/* A few glowing dots with a short made-up activity name each —
-                "what's happening around", light-touch, not a full card —
-                that light up one after another. */}
-            {NEARBY_DOTS.map((p, i) => (
-              <React.Fragment key={i}>
-                <Animated.View pointerEvents="none" style={[styles.mapDot, p, mapDotStyle(i)]} />
-                <Animated.View pointerEvents="none" style={[styles.mapLabel, { left: p.left, top: p.top }, mapDotStyle(i)]}>
-                  <Text style={styles.mapLabelText}>{p.label}</Text>
-                </Animated.View>
-              </React.Fragment>
-            ))}
-          </Animated.View>
-        </View>
+        <KathmanduMap isWide={isWide} near={mapNear} mapRef={mapRef} mapRiseStyle={mapRiseStyle} mapDotStyle={mapDotStyle} />
       </Section>
 
       {/* CREATE — the character floats free (no panel/box), with a
@@ -893,7 +974,7 @@ export default function LandingPage() {
           />
 
           <Animated.View style={[styles.heroCharCopy, bodyStyle]}>
-            <Text style={[styles.h2, styles.heroCharHeadline, { fontSize: isWide ? 46 : 28 }]}>
+            <Text style={[styles.h2, styles.heroCharHeadline, h2Head]}>
               Can't find your thing?{'\n'}
               <Text style={{ color: ACCENT }}>Start it. Be the hero.</Text>
             </Text>
@@ -903,7 +984,7 @@ export default function LandingPage() {
 
       {/* FAQ */}
       <Section style={{ marginTop: isWide ? 140 : 80 }}>
-        <Text style={[styles.h2, { fontSize: isWide ? 54 : 30, marginBottom: 32 }]}>Questions</Text>
+        <Text style={[styles.h2, h2Head, { marginBottom: 32 }]}>Questions</Text>
         <View style={[styles.faqGrid, !isWide && { flexDirection: 'column' }]}>
           {FAQS.map((f, i) => (
             <FaqItem key={f.q} f={f} isWide={isWide} open={openFaq === i} onPress={() => setOpenFaq(openFaq === i ? null : i)} />
@@ -931,12 +1012,12 @@ export default function LandingPage() {
             resizeMode="contain"
           />
           <View style={styles.finalInner}>
-            <Animated.Text style={[styles.finalText, { fontSize: isWide ? 56 : 34 }, { opacity: finalTextOpacity, transform: [{ translateY: finalTextTranslate }] }]}>
+            <Animated.Text style={[styles.finalText, finalHead, { opacity: finalTextOpacity, transform: [{ translateY: finalTextTranslate }] }]}>
               You can't scroll{'\n'}anymore. Better{'\n'}go out.
             </Animated.Text>
-            <Animated.View style={{ marginTop: 26, opacity: finalBtnOpacity, transform: [{ translateY: finalBtnTranslate }] }}>
-              <ComingSoon size="lg" label="Coming soon" />
-            </Animated.View>
+            <Animated.Text style={[styles.finalSoon, { fontSize: isWide ? 22 : 18, opacity: finalBtnOpacity, transform: [{ translateY: finalBtnTranslate }] }]}>
+              Spurth is coming soon.
+            </Animated.Text>
           </View>
         </View>
       </Section>
@@ -952,9 +1033,10 @@ export default function LandingPage() {
           </View>
           <View style={styles.footerCol}>
             <Text style={styles.footerHeading}>Discover</Text>
-            <Text style={styles.footerLink}>Activities</Text>
-            <Text style={styles.footerLink}>Nearby</Text>
-            <Text style={styles.footerLink}>Experiences</Text>
+            <NavLink to="activities" label="Activities" reduced={reduced} style={footerAnchor} />
+            <NavLink to="story" label="How it works" reduced={reduced} style={footerAnchor} />
+            <NavLink to="go-with" label="Go with" reduced={reduced} style={footerAnchor} />
+            <NavLink to="nearby" label="Nearby" reduced={reduced} style={footerAnchor} />
           </View>
           <View style={styles.footerCol}>
             <Text style={styles.footerHeading}>Spurth</Text>
@@ -962,9 +1044,9 @@ export default function LandingPage() {
                 plain DOM style object on react-native-web, so these take an
                 inline style. The legal pages are real files served at these
                 paths — Play Console and the app link to them. */}
-            <a href="/privacy/" style={footerAnchor}>Privacy</a>
-            <a href="/terms/" style={footerAnchor}>Terms</a>
-            <a href="mailto:support@spurth.com" style={footerAnchor}>Contact</a>
+            <a href="/privacy/" className="link" style={footerAnchor}>Privacy</a>
+            <a href="/terms/" className="link" style={footerAnchor}>Terms</a>
+            <a href="mailto:support@spurth.com" className="link" style={footerAnchor}>Contact</a>
           </View>
         </View>
         <Text style={styles.copyright}>© {new Date().getFullYear()} Spurth</Text>
@@ -974,36 +1056,32 @@ export default function LandingPage() {
 }
 
 const footerAnchor = { color: MUTE, fontSize: 13.5, fontFamily: Fonts.medium, textDecoration: 'none' };
+const navAnchor = { color: MUTE, fontSize: 14, fontFamily: Fonts.medium, textDecoration: 'none' };
+// OpenStreetMap's licence requires this credit on any map made from its data.
+const mapCredit = { position: 'absolute', right: 14, bottom: 11, color: 'rgba(244,244,246,0.55)', fontSize: 10.5, fontFamily: Fonts.medium, textDecoration: 'none', textShadow: MAP_HALO };
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: BG },
   rootContent: { paddingBottom: 20 },
   section: { width: '100%', maxWidth: 1240, alignSelf: 'center', paddingHorizontal: 20 },
+  sectionAnchor: { scrollMarginTop: 84 },
 
   // Nav
   nav: { borderBottomWidth: 1, borderBottomColor: LINE, position: 'sticky', top: 0, zIndex: 40, backgroundColor: 'rgba(10,10,12,0.9)' },
   navInner: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, gap: 32 },
   navBrand: { flexDirection: 'row', alignItems: 'center', marginRight: 'auto' },
   navLinks: { flexDirection: 'row', gap: 26 },
-  navLink: { color: MUTE, fontSize: 14, fontFamily: Fonts.medium },
-  navActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-
-  // Coming-soon badge — the page's only call to action, and not clickable
-  soonPill: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 15, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(108,92,231,0.55)', backgroundColor: 'rgba(108,92,231,0.14)' },
-  soonPillLg: { paddingVertical: 13, paddingHorizontal: 24, gap: 10 },
-  soonDot: { width: 7, height: 7, borderRadius: 99, backgroundColor: TEAL },
-  soonText: { color: '#fff', fontSize: 13.5, fontFamily: Fonts.bold, letterSpacing: 0.2 },
 
   // Typography
-  h1: { color: '#fff', fontFamily: Fonts.extrabold, letterSpacing: -1 },
-  h2: { color: '#fff', fontFamily: Fonts.extrabold, letterSpacing: -0.5 },
+  // Big headlines are set in Syne (Fonts.display) at weight 800. It runs wide, so
+  // they get a little negative tracking. Small titles stay in Manrope.
+  h1: { color: '#fff', fontFamily: Fonts.display, fontWeight: '800', letterSpacing: -1.5 },
+  h2: { color: '#fff', fontFamily: Fonts.display, fontWeight: '800', letterSpacing: -1 },
   lead: { color: MUTE, fontSize: 17, lineHeight: 26, fontFamily: Fonts.regular, marginTop: 22, maxWidth: 460 },
   leadSmall: { color: MUTE, fontSize: 15, lineHeight: 23, fontFamily: Fonts.regular },
 
   rowBetween: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 24, marginBottom: 36 },
 
-  // CTAs
-  heroCtaRow: { flexDirection: 'row', gap: 12, marginTop: 30, flexWrap: 'wrap' },
 
   // Hero layout
   heroTopRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 56, marginBottom: 56 },
@@ -1023,39 +1101,37 @@ const styles = StyleSheet.create({
   storyTitle: { color: '#fff', fontSize: 24, fontFamily: Fonts.extrabold, letterSpacing: -0.4, marginTop: 8 },
   storyBody: { color: MUTE, fontSize: 15, lineHeight: 23, fontFamily: Fonts.regular, marginTop: 8, maxWidth: 380 },
 
-  // Experiences
-  expBand: { backgroundColor: ACCENT, paddingVertical: 90 },
-  expGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 8, alignItems: 'flex-start' },
-  expCol: { gap: 14 },
-  expCard: { backgroundColor: '#0A0A0C', borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)', overflow: 'hidden' },
-  expHighlightCard: { backgroundColor: '#F4F4F6', borderRadius: 18, padding: 22 },
-  expImageWrap: { height: 230, backgroundColor: RAISE },
-  expPhotoOnly: { borderRadius: 18, overflow: 'hidden', backgroundColor: RAISE },
-  expPhotoOverlay: { position: 'absolute', left: 14, right: 14, bottom: 14, padding: 12, borderRadius: 16, backgroundColor: 'rgba(10,10,12,0.72)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
-  expPhotoOverlayTitle: { color: '#fff', fontSize: 13, fontFamily: Fonts.bold },
-  expPhotoOverlaySub: { color: 'rgba(244,244,246,0.62)', fontSize: 11.5, fontFamily: Fonts.regular, marginTop: 4 },
-  expHeader: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 10 },
-  expUser: { color: '#fff', fontSize: 12.5, fontFamily: Fonts.bold },
-  expUserTime: { color: MUTE, fontFamily: Fonts.regular },
-  expQuote: { color: '#DEDEE4', fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular },
-  expHighlightQuote: { color: '#141419', fontSize: 18, lineHeight: 25, fontFamily: Fonts.bold, letterSpacing: -0.3 },
-  expFooter: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.08)' },
-  expFooterText: { color: MUTE, fontSize: 11.5, fontFamily: Fonts.semibold },
-  likeStat: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+
+  // Go With
+  goRow: { flexDirection: 'row', alignItems: 'center', gap: 64 },
+  goCopy: { gap: 0 },
+  goPoint: { borderTopWidth: 1, borderTopColor: LINE, paddingTop: 20, marginTop: 24, maxWidth: 420 },
+  goPointTitle: { color: '#fff', fontSize: 19, fontFamily: Fonts.extrabold, letterSpacing: -0.3 },
+  goPointBody: { color: MUTE, fontSize: 15, lineHeight: 23, fontFamily: Fonts.regular, marginTop: 8 },
+  goCards: { alignItems: 'stretch' },
+  goCardRow: { flexDirection: 'row', gap: 24, alignItems: 'flex-start' },
+  goCardCol: { minWidth: 0, gap: 16 },
+  goCaption: { color: MUTE, fontSize: 13, fontFamily: Fonts.semibold, alignSelf: 'center' },
+  goNote: { color: '#5E5E68', fontSize: 11.5, fontFamily: Fonts.regular, marginTop: 28, alignSelf: 'center', textAlign: 'center' },
 
   // Statement
   statement: { overflow: 'hidden', justifyContent: 'center' },
   statementInner: { paddingHorizontal: 20, maxWidth: 1240, width: '100%', alignSelf: 'center' },
-  statementText: { color: '#fff', fontFamily: Fonts.extrabold, letterSpacing: -1 },
+  statementText: { color: '#fff', fontFamily: Fonts.display, fontWeight: '800', letterSpacing: -1.5 },
 
   // Nearby
-  mapBox: { borderRadius: 28, overflow: 'hidden', marginTop: 4, borderWidth: 1, borderColor: LINE, backgroundColor: '#0C0C10' },
-  mapPin: { position: 'absolute', left: '50%', top: '50%', marginLeft: -8, marginTop: -8, width: 16, height: 16, alignItems: 'center', justifyContent: 'center' },
-  mapPinPulse: { position: 'absolute', width: 16, height: 16, borderRadius: 99, backgroundColor: ACCENT },
-  mapPinDot: { width: 16, height: 16, borderRadius: 99, backgroundColor: ACCENT, borderWidth: 3, borderColor: '#0C0C10' },
-  mapDot: { position: 'absolute', width: 8, height: 8, borderRadius: 99, backgroundColor: 'rgba(183,173,255,0.8)' },
-  mapLabel: { position: 'absolute', marginLeft: 14, marginTop: -10, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: 'rgba(12,12,16,0.8)', borderWidth: 1, borderColor: LINE, maxWidth: 170 },
-  mapLabelText: { color: '#DEDEE4', fontSize: 11, fontFamily: Fonts.semibold },
+  mapBox: { borderRadius: 24, overflow: 'hidden', marginTop: 4, borderWidth: 1, borderColor: LINE, backgroundColor: MAP.land },
+  // A plain white dot with a dark ring so it separates from the streets under it.
+  mapDot: { position: 'absolute', width: 11, height: 11, marginLeft: -5.5, marginTop: -5.5, borderRadius: 99, backgroundColor: '#F4F4F6', borderWidth: 2.5, borderColor: MAP.land },
+  // Two lines of type, centred on the dot, lifted off the map by a dark halo.
+  mapLabel: { position: 'absolute', marginTop: -15 },
+  mapLabelText: { color: '#F4F4F6', fontSize: 13, lineHeight: 16, fontFamily: Fonts.bold, whiteSpace: 'nowrap', textShadow: MAP_HALO },
+  mapLabelPlace: { color: 'rgba(244,244,246,0.62)', fontSize: 11, lineHeight: 14, fontFamily: Fonts.medium, whiteSpace: 'nowrap', textShadow: MAP_HALO },
+  mapPlaceLabel: { position: 'absolute', transform: [{ translateX: -24 }], color: 'rgba(244,244,246,0.4)', fontSize: 10, letterSpacing: 1.6, fontFamily: Fonts.bold, textShadow: MAP_HALO },
+  mapRiverLabel: { color: 'rgba(120,175,200,0.7)', fontSize: 11, letterSpacing: 0.6, fontFamily: Fonts.medium, fontStyle: 'italic' },
+  mapScale: { position: 'absolute', left: 16, bottom: 12, alignItems: 'flex-start', gap: 3 },
+  mapScaleText: { color: 'rgba(244,244,246,0.55)', fontSize: 10, fontFamily: Fonts.medium, textShadow: MAP_HALO },
+  mapScaleBar: { height: 5, borderLeftWidth: 1, borderRightWidth: 1, borderBottomWidth: 1, borderColor: 'rgba(244,244,246,0.5)' },
 
   // Create — free-floating character
   heroCharCopy: { marginTop: 20, alignItems: 'center' },
@@ -1075,9 +1151,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
     paddingVertical: 72, paddingHorizontal: 56,
   },
-  finalBoxNarrow: { paddingVertical: 48, paddingHorizontal: 28 },
+  // The 110px-wide characters are ~157px tall; the extra bottom padding keeps
+  // the closing line above them instead of running into them.
+  finalBoxNarrow: { paddingTop: 48, paddingBottom: 176, paddingHorizontal: 20 },
   finalInner: { alignItems: 'center', zIndex: 1 },
-  finalText: { color: '#fff', fontFamily: Fonts.extrabold, letterSpacing: -1, textAlign: 'center' },
+  finalText: { color: '#fff', fontFamily: Fonts.display, fontWeight: '800', letterSpacing: -1.5, textAlign: 'center' },
+  finalSoon: { color: TEAL, fontFamily: Fonts.bold, letterSpacing: -0.2, textAlign: 'center', marginTop: 24 },
   finalIllusLeft: { position: 'absolute', left: 0, bottom: 0 },
   finalIllusRight: { position: 'absolute', right: 0, bottom: 0 },
 

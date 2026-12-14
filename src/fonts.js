@@ -7,24 +7,31 @@ import manropeMedium from './assets/fonts/Manrope-Medium.ttf';
 import manropeSemiBold from './assets/fonts/Manrope-SemiBold.ttf';
 import manropeBold from './assets/fonts/Manrope-Bold.ttf';
 import manropeExtraBold from './assets/fonts/Manrope-ExtraBold.ttf';
+import syne from './assets/fonts/Syne-latin.woff2';
 import ionicons from 'react-native-vector-icons/Fonts/Ionicons.ttf';
 
+// [family, file, format, weight]. Manrope is one static file per weight, so each
+// has its own family name. Syne is a single variable file covering 400-800, so it
+// is registered once with a weight range and the page picks a weight with
+// fontWeight (the headlines use 800).
 const FONT_FACES = [
-  ['Manrope-ExtraLight', manropeExtraLight],
-  ['Manrope-Light', manropeLight],
-  ['Manrope-Regular', manropeRegular],
-  ['Manrope-Medium', manropeMedium],
-  ['Manrope-SemiBold', manropeSemiBold],
-  ['Manrope-Bold', manropeBold],
-  ['Manrope-ExtraBold', manropeExtraBold],
-  ['Ionicons', ionicons],
+  ['Manrope-ExtraLight', manropeExtraLight, 'truetype', 'normal'],
+  ['Manrope-Light', manropeLight, 'truetype', 'normal'],
+  ['Manrope-Regular', manropeRegular, 'truetype', 'normal'],
+  ['Manrope-Medium', manropeMedium, 'truetype', 'normal'],
+  ['Manrope-SemiBold', manropeSemiBold, 'truetype', 'normal'],
+  ['Manrope-Bold', manropeBold, 'truetype', 'normal'],
+  ['Manrope-ExtraBold', manropeExtraBold, 'truetype', 'normal'],
+  ['Syne', syne, 'woff2', '400 800'],
+  ['Ionicons', ionicons, 'truetype', 'normal'],
 ];
 
 const style = document.createElement('style');
-style.textContent = FONT_FACES.map(([family, url]) => `
+style.textContent = FONT_FACES.map(([family, url, format, weight]) => `
   @font-face {
     font-family: '${family}';
-    src: url('${url}') format('truetype');
+    src: url('${url}') format('${format}');
+    font-weight: ${weight};
     font-display: swap;
   }
 `).join('\n');
