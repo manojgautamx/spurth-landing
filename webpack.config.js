@@ -24,7 +24,6 @@ module.exports = (env, argv) => {
       exportsFields: [],
       alias: {
         'react-native$': 'react-native-web',
-        'react-native-linear-gradient': path.resolve(__dirname, 'src/shims/linearGradient.web.js'),
       },
       fallback: { crypto: false, stream: false },
     },
@@ -34,7 +33,7 @@ module.exports = (env, argv) => {
         {
           test: /\.(js|jsx)$/,
           type: 'javascript/auto',
-          exclude: /node_modules[\/](?!(react-native-vector-icons|react-native-svg)[\/])/,
+          exclude: /node_modules/,
           use: {
             loader: 'babel-loader',
             options: {

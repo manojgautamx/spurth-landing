@@ -78,9 +78,8 @@ async function main() {
     page.on('pageerror', (e) => fatalErrors.push(String(e)));
     page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
 
-    // 'load', not 'networkidle0': the page pulls ~17 photos from Unsplash,
-    // and waiting for every one of them to finish made this time out whenever
-    // that CDN was slow. The headline check below is the real readiness signal.
+    // 'load', not 'networkidle0': the headline check below is the real readiness
+    // signal, and a slow image should not make this time out.
     await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load', timeout: 60000 });
 
     // The headline text is the simplest signal the app actually mounted —
@@ -91,16 +90,23 @@ async function main() {
       { timeout: 30000 }
     );
 
-    // Category cards and FAQ entries fade in via scroll-linked Animated
-    // values (opacity/transform, not display:none — so the text is already
-    // in the DOM either way) — scrolling through settles them at their
-    // final visible state, so the frozen snapshot doesn't show a page
-    // full of invisible sections to a visitor whose JS hasn't loaded yet.
-    const pageHeight = await page.evaluate(() => document.body.scrollHeight);
-    for (let y = 0; y <= pageHeight; y += 400) {
-      await page.evaluate((scrollY) => window.scrollTo(0, scrollY), y);
+    // Pieces of artwork and labels pop in as the page scrolls (opacity/transform, not
+    // display:none, so the text is in the DOM either way). The page scrolls inside its
+    // own scroll view, not the document, so scroll that: it settles everything at its
+    // final state, and the frozen snapshot doesn't show a page of half-faded pieces to a
+    // visitor whose JS hasn't loaded yet.
+    const scrollerHeight = await page.evaluate(() => {
+      const main = document.querySelector('main');
+      let el = main && main.parentElement;
+      while (el && el !== document.body && el.scrollHeight <= el.clientHeight + 1) el = el.parentElement;
+      window.__scroller = el && el !== document.body ? el : null;
+      return window.__scroller ? window.__scroller.scrollHeight : 0;
+    });
+    for (let y = 0; y <= scrollerHeight; y += 400) {
+      await page.evaluate((top) => { if (window.__scroller) window.__scroller.scrollTop = top; }, y);
       await new Promise((r) => setTimeout(r, 60));
     }
+    await page.evaluate(() => { if (window.__scroller) window.__scroller.scrollTop = 0; });
     await new Promise((r) => setTimeout(r, 300));
 
     // Only #root's own content — not documentElement.outerHTML. The app
@@ -112,36 +118,26 @@ async function main() {
     // JS. Splicing only the rendered markup into the original, untouched
     // <head> avoids that entirely rather than fixing it meta-tag by
     // meta-tag.
-    const rootHtml = await page.evaluate(() => document.getElementById('root').innerHTML);
+    //
+    // The page's drawn artwork is inline <svg> (several hundred KB of path data and the
+    // shared sprite). Crawlers read headings, copy, links and questions, not drawings,
+    // and the client re-creates the artwork on load, so the snapshot leaves it out.
+    const rootHtml = await page.evaluate(() => {
+      const root = document.getElementById('root').cloneNode(true);
+      root.querySelectorAll('svg').forEach((svg) => svg.remove());
+      return root.innerHTML;
+    });
 
-    // FAQPage JSON-LD — extracted from the live DOM, not hand-copied from
-    // LandingPage.js's FAQS array, for the same reason the rest of this
-    // file prerenders instead of hand-summarizing: a hand-copy can drift
-    // from what's actually displayed. Safe specifically because FaqItem
-    // keeps the answer always mounted (collapsed via height:0, not
-    // unmounted) so it's in the DOM in the page's default, all-collapsed
-    // state — confirmed by reading that component directly.
+    // FAQPage JSON-LD, extracted from the live DOM rather than hand-copied, so it can't
+    // drift from what's displayed. Each question is an accordion item (Faq in
+    // src/parts.js) that keeps its answer mounted, only collapsed, so the text is in
+    // the DOM in the default state. textContent, unlike innerText, still reads it.
     const faqs = await page.evaluate(() => {
-      const heading = Array.from(document.querySelectorAll('*')).find(
-        (el) => el.children.length === 0 && el.textContent.trim() === 'Questions'
-      );
-      const grid = heading && heading.nextElementSibling;
-      if (!grid) return [];
-      return Array.from(grid.children).map((item) => {
-        const [headerRow, answerWrap] = item.children;
-        if (!headerRow || !answerWrap) return null;
-        // The longest text leaf in the header row is the question — this
-        // naturally excludes the add/remove icon (a single glyph whether
-        // it renders as an SVG with no text, or an icon-font <Text> one
-        // character long) without needing to know which one it is.
-        const leaves = Array.from(headerRow.querySelectorAll('*'))
-          .filter((el) => el.children.length === 0 && el.textContent.trim().length > 0)
-          .sort((a, b) => b.textContent.length - a.textContent.length);
-        const question = leaves[0] ? leaves[0].textContent.trim() : '';
-        // No icon to exclude here, so the whole subtree's text IS the
-        // answer regardless of how many spans react-native-web puts in
-        // between the wrapper and the actual text.
-        const answer = answerWrap.textContent.trim();
+      return Array.from(document.querySelectorAll('[data-faq-item]')).map((item) => {
+        const q = item.querySelector('[data-faq-q]');
+        const a = item.querySelector('[data-faq-a]');
+        const question = q ? q.textContent.trim() : '';
+        const answer = a ? a.textContent.trim() : '';
         return question && answer ? { q: question, a: answer } : null;
       }).filter(Boolean);
     });
@@ -164,7 +160,11 @@ async function main() {
     if (!marker.test(original)) {
       throw new Error(`Expected to find an empty <div id="root"></div> in web-build/index.html to fill in — the build output's shape may have changed.`);
     }
-    let merged = original.replace(marker, () => `<div id="root">${rootHtml}</div>`);
+    // data-prerendered hides the snapshot (src/index.html) until the page mounts and
+    // removes it (LandingPage.js). The snapshot is text positioned for a 1440 px window
+    // with no artwork, so it is for crawlers, not for a person on a phone waiting for the
+    // script to arrive.
+    let merged = original.replace(marker, () => `<div id="root" data-prerendered>${rootHtml}</div>`);
 
     // No independent count to check the extraction against without
     // hand-copying FAQS (exactly what this avoids) — so the only real

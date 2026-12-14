@@ -4,8 +4,9 @@
     <meta charset="utf-8" />
     <title>Spurth: find things to do nearby. Coming soon.</title>
     <link rel="icon" type="image/png" href="/favicon.png" />
-    <!-- The headline font, fetched up front so the hero doesn't flash in a fallback face first. -->
-    <link rel="preload" href="/fonts/Syne-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- The two fonts, fetched up front so the hero doesn't flash in a fallback face first. -->
+    <link rel="preload" href="/fonts/Gabarito-800-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/Manrope-latin.woff2" as="font" type="font/woff2" crossorigin />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
 
     <meta
@@ -58,17 +59,68 @@
       #root {
         display: flex;
       }
-      /* Nav and footer links: quiet by default, clear on hover and keyboard focus. */
-      a.link {
-        transition: color 150ms ease-out;
+      /* The build bakes a text-only snapshot into #root for crawlers; it is not shown. */
+      #root[data-prerendered] {
+        opacity: 0;
       }
-      a.link:hover {
-        color: #f4f4f6 !important;
+      body {
+        -webkit-text-size-adjust: 100%;
+        text-rendering: optimizeLegibility;
       }
-      a.link:focus-visible {
-        outline: 2px solid #90e7e2;
-        outline-offset: 4px;
-        border-radius: 4px;
+
+      /* ---- controls: clear on hover, press and keyboard focus ---- */
+      .navlink, .cta, .faq-q, .menu-btn {
+        -webkit-tap-highlight-color: transparent;
+      }
+      .navlink { transition: opacity 150ms ease-out; }
+      .navlink:hover { opacity: 0.7; }
+      .cta { transition: transform 160ms ease-out, filter 160ms ease-out; }
+      .cta:hover { filter: brightness(1.06); transform: translateY(-1px); }
+      .cta:active { transform: translateY(1px) scale(0.985); }
+      .cta:disabled { cursor: progress; opacity: 0.7; }
+      .navlink:focus-visible, .cta:focus-visible, .faq-q:focus-visible, .menu-btn:focus-visible, #mobile-menu a:focus-visible {
+        outline: 3px solid #50E6E3;
+        outline-offset: 3px;
+        border-radius: 12px;
+      }
+      .signup-field:focus-within { box-shadow: 0 0 0 3px #50E6E3; }
+      .signup-input::placeholder { color: #7A7790; opacity: 1; }
+
+      /* ---- questions: the answer slides open (a grid row animating 0fr to 1fr) ---- */
+      .faq-a { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 280ms ease; }
+      .faq-a.open { grid-template-rows: 1fr; }
+      .faq-a:not(.open) { visibility: hidden; transition: grid-template-rows 280ms ease, visibility 0s 280ms; }
+
+      /* ---- hero: faces pop in, then idle; the phone settles ---- */
+      /* `scale` and `translate` are separate properties, so the pop and the idle bob
+         can run on one element without fighting over `transform`. */
+      .face-pop {
+        animation: face-pop 560ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+        animation-delay: calc(var(--i, 0) * 70ms + 120ms);
+      }
+      .face-bob { animation: face-pop 560ms cubic-bezier(0.2, 1.4, 0.4, 1) both, face-bob var(--d, 4s) ease-in-out infinite; animation-delay: calc(var(--i, 0) * 70ms + 120ms), calc(var(--i, 0) * -600ms); }
+      @keyframes face-pop { from { scale: 0.2; opacity: 0; } to { scale: 1; opacity: 1; } }
+      @keyframes face-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
+      .phone-in { animation: phone-in 800ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms both; }
+      @keyframes phone-in { from { translate: 0 48px; opacity: 0; } to { translate: 0 0; opacity: 1; } }
+      /* Faces lean towards the pointer: --px and --py are set on the hero by the page. */
+      .px {
+        transform: translate(calc(var(--px, 0) * var(--k, 0) * 1px), calc(var(--py, 0) * var(--k, 0) * 1px));
+        transition: transform 500ms ease-out;
+      }
+
+      /* ---- category strip: a loop that never stops ---- */
+      .marquee-track { animation: marquee calc(var(--period, 1000) * 0.03s) linear infinite; will-change: transform; }
+      @keyframes marquee { to { transform: translateX(calc(var(--period, 1000) * -1px)); } }
+
+      /* ---- people who ask for less motion get none: everything sits at its end state ---- */
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+        .face-pop, .face-bob, .phone-in { opacity: 1; scale: 1; translate: 0 0; }
+        .px { transform: none; }
       }
     </style>
   </head>

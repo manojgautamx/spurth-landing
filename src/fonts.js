@@ -1,36 +1,24 @@
-// react-native-web has no font-linking step, so register the font files as
-// @font-face rules under the family names the page's styles use.
-import manropeExtraLight from './assets/fonts/Manrope-ExtraLight.ttf';
-import manropeLight from './assets/fonts/Manrope-Light.ttf';
-import manropeRegular from './assets/fonts/Manrope-Regular.ttf';
-import manropeMedium from './assets/fonts/Manrope-Medium.ttf';
-import manropeSemiBold from './assets/fonts/Manrope-SemiBold.ttf';
-import manropeBold from './assets/fonts/Manrope-Bold.ttf';
-import manropeExtraBold from './assets/fonts/Manrope-ExtraBold.ttf';
-import syne from './assets/fonts/Syne-latin.woff2';
-import ionicons from 'react-native-vector-icons/Fonts/Ionicons.ttf';
+// Registers the two font files as @font-face rules. Both are the latin subset
+// from Google Fonts (SIL Open Font License), downloaded once and served from
+// this site so visitors' browsers never contact Google:
+//   Gabarito 800     https://fonts.googleapis.com/css2?family=Gabarito:wght@800
+//   Manrope 200-800  https://fonts.googleapis.com/css2?family=Manrope:wght@400..800
+// To refresh one, fetch that URL with a browser user agent and download the
+// `latin` woff2 it lists.
+import gabarito from './assets/fonts/Gabarito-800-latin.woff2';
+import manrope from './assets/fonts/Manrope-latin.woff2';
 
-// [family, file, format, weight]. Manrope is one static file per weight, so each
-// has its own family name. Syne is a single variable file covering 400-800, so it
-// is registered once with a weight range and the page picks a weight with
-// fontWeight (the headlines use 800).
+// [family, file, weight]
 const FONT_FACES = [
-  ['Manrope-ExtraLight', manropeExtraLight, 'truetype', 'normal'],
-  ['Manrope-Light', manropeLight, 'truetype', 'normal'],
-  ['Manrope-Regular', manropeRegular, 'truetype', 'normal'],
-  ['Manrope-Medium', manropeMedium, 'truetype', 'normal'],
-  ['Manrope-SemiBold', manropeSemiBold, 'truetype', 'normal'],
-  ['Manrope-Bold', manropeBold, 'truetype', 'normal'],
-  ['Manrope-ExtraBold', manropeExtraBold, 'truetype', 'normal'],
-  ['Syne', syne, 'woff2', '400 800'],
-  ['Ionicons', ionicons, 'truetype', 'normal'],
+  ['Gabarito', gabarito, '800'],
+  ['Manrope', manrope, '200 800'],
 ];
 
 const style = document.createElement('style');
-style.textContent = FONT_FACES.map(([family, url, format, weight]) => `
+style.textContent = FONT_FACES.map(([family, url, weight]) => `
   @font-face {
     font-family: '${family}';
-    src: url('${url}') format('${format}');
+    src: url('${url}') format('woff2');
     font-weight: ${weight};
     font-display: swap;
   }

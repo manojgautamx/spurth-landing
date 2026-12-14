@@ -1,55 +1,80 @@
 # spurth-landing
 
-Spurth's public marketing page — the "coming soon" site served at **https://spurth.com**.
+Spurth's public marketing page: the "coming soon" site served at **https://spurth.com**.
 
-It keeps the full animated design: a hero with the floating heads, seven category cards, three
-parallax photo steps, a "Don't go alone" section (two simple cards showing the Go With idea), the
-scroll-linked statement banner, a map of central Kathmandu, the flying character, a short FAQ and a
-closing box. There is no Log in / Sign Up, no Explore or Create button, no blog, no testimonials,
-and no API calls. "Coming soon" is said in plain type (the hero's third line and the closing box);
-there is no button or badge for it, and the nav doesn't carry it.
+Ten sections, in order: hero, a category strip, Go With, Nearby, Chat, Host, a photo wall, Questions,
+a closing sign-up, and the footer. The product is not live, so every "Get early access" button leads to
+the email sign-up in the closing section. There is no log in, no explore or create button, and no
+account anywhere on the page.
+
+## How the page is built
+
+The page is a design (1440 px wide on desktop, 390 px on phones) turned into a site, not hand-laid-out
+React.
+
+- `scripts/extract-design-art.js` reads the design's section SVGs and writes `src/design/`: the section
+  backgrounds, every piece of artwork as inline SVG with its box, and every piece of text, button, chip,
+  question, tile and form with its position, font, size and colour. It also saves the wall photos to
+  `src/assets/wall/` (`<name>.jpg` for desktop, `<name>-m.jpg` for phones: each design crops its own
+  copy). `src/design/*` is generated: do not edit it by hand. To pull in a new version of the design,
+  download its section SVGs into a folder and run `node scripts/extract-design-art.js <folder>`
+  (needs `puppeteer`, already a dev dependency).
+- `src/parts.js` turns that data into DOM. Everything that is text or a control is real HTML: headings,
+  links, buttons, a form, an accordion. Only the drawings are SVG. Text is placed by its first baseline,
+  so it lands where the design has it.
+- `src/LandingPage.js` orders the sections, says how each piece of art moves, and draws each section at
+  the design's width inside a scaled "stage" (desktop design from 1000 px up, phone design below, never
+  scaled below 0.8x or above 1.5x on desktop / 1.3x on phones). Sections overlap at their curved joins
+  by the design's own offsets.
+- Long SVG paths are shared in a sprite (`src/design/sprite.js`). The flying hero and the groups of
+  friends (Host and Closing) are in `src/design/spriteLate.js`, its own chunk, loaded when the visitor
+  is within a couple of screens of Host or once the browser is idle (`require.ensure`: Babel compiles
+  modules to CommonJS and would fold a dynamic `import()` back into the main bundle).
+
+## Motion
+
+All scroll motion goes through one system, `src/motion.js`: a single scroll position drives a depth tier
+per piece of art.
+
+| Tier | Speed | Used for |
+| --- | --- | --- |
+| far | 0.15 | speed lines |
+| back | 0.35 | the radar, the flying hero, the groups of friends, the hero connecting lines |
+| mid | 0.6 | faces, labels, the chat pills, wall columns 1 and 3 |
+| near | 0.85 | phones, cards, wall columns 2 and 4 |
+
+A piece moves up to `speed x 120 px` (`x 48 px` on phones) either side of where it is drawn, and sits
+exactly where the design has it when its section is centred in the window. Only `transform` and `opacity`
+change. Text never moves. Pieces also pop or rise in as their section arrives. The hero has a load
+sequence (faces pop in one by one then drift, the phone settles), faces lean a few pixels towards the
+mouse (desktop, mouse only), and the category strip loops continuously and nudges with the scroll.
+
+`prefers-reduced-motion: reduce` turns all of it off: no scroll motion, no loops, nothing animates in.
+
+## Email sign-up
+
+`src/config.js`. With `WAITLIST_ENDPOINT` empty (the default) the form opens the visitor's mail app with
+a ready-to-send message to `CONTACT_EMAIL`: nothing is lost, nothing is stored. Set `WAITLIST_ENDPOINT`
+to a URL that accepts a JSON POST (`{ "email": "..." }`: a Formspree form, a Google Apps Script web app,
+a Supabase edge function) and the form posts there and shows the thank-you in place.
 
 ## Fonts
 
-Big headlines (the hero, section titles, the statement banner and the closing line) are set in
-Syne at weight 800 (`Fonts.display` in `src/theme/fonts.js`). Item titles, body text and the nav are
-Manrope. Syne is the Google Fonts variable font (weights 400 to 800, SIL Open Font License),
-downloaded once and served from this site as `src/assets/fonts/Syne-latin.woff2` (the latin subset),
-so visitors' browsers never contact Google. Both families are registered in `src/fonts.js`, and
-`src/index.html` preloads the Syne file so the hero doesn't flash in a fallback face. To refresh it,
-fetch `https://fonts.googleapis.com/css2?family=Syne:wght@400..800&display=swap` with a browser
-user agent and download the `latin` woff2 it lists.
+Gabarito 800 for headlines and the category strip (`Fonts.display` in `src/theme/fonts.js`), Manrope
+(200 to 800, one variable file) for everything else. Both are Google Fonts (SIL Open Font License), the
+latin subset, downloaded once and served from this site so visitors' browsers never contact Google. They
+are registered in `src/fonts.js` and preloaded in `src/index.html`. To refresh one, fetch
+`https://fonts.googleapis.com/css2?family=Gabarito:wght@800` or
+`https://fonts.googleapis.com/css2?family=Manrope:wght@400..800` with a browser user agent and download
+the `latin` woff2 it lists.
 
-## The Go With section
+## The prerender
 
-`src/GoWithCards.js` draws two small illustrations of the idea: the card you fill in when you reshare
-an activity (how many people, where to meet), and the list where others find you and join. They are
-deliberately plain: the app's Go With screens are still a draft, so these are not copies of them, and
-the page carries no caption about it. They aren't interactive and are hidden from assistive tech.
-The names and event details are sample content. Keep them simple: no phone frame, no glow, no
-gradients.
-
-## The Kathmandu map
-
-The "Something is happening near you" map is real: central Kathmandu's streets, rivers, parks and the
-Tribhuvan airport runway, drawn as SVG. Activities are placed by real latitude/longitude (see
-`NEARBY` in `src/LandingPage.js`; the coordinates were checked against the same map data), and the
-page shows the required "© OpenStreetMap contributors" credit linking to
-https://www.openstreetmap.org/copyright. The data is OpenStreetMap's, under the ODbL.
-
-The styling is meant to stay plain: neutral greys for streets that step up with road size (the `MAP`
-palette in `src/LandingPage.js`), one muted blue for the rivers, a white dot per activity, and type
-with a dark halo instead of boxes. No brand purple, glow, pulse or "you are here" circle.
-
-- `scripts/build-kathmandu-map.js` produces `src/kathmanduMapMeta.js` (tiny projection constants) and
-  `src/kathmanduMapPaths.js` (about 160 KB of street paths). Both are committed, so the site build
-  never touches the network. The script reads OpenFreeMap vector tiles (no API key) and downloads the
-  ~35 tiles it needs once into your temp folder. To refresh the map or change the area:
-  `npm install --no-save @mapbox/vector-tile pbf` then `node scripts/build-kathmandu-map.js`.
-- `src/kathmanduMap.js` turns lat/lon into positions and defines the two crops (wide, and phones).
-- The street paths load as their own chunk (`require.ensure`, because Babel compiles modules to
-  CommonJS and would fold a dynamic `import()` back into the main bundle), only once the visitor
-  scrolls near the map. They are not in `bundle.js` or the prerendered HTML.
+`npm run build:full` runs `scripts/prerender-landing.js`, which loads the built page in headless
+Chromium and bakes its text (headings, copy, links, the six questions) into `web-build/index.html`, plus
+a `FAQPage` JSON-LD block read from the questions in the DOM. The artwork is left out of the snapshot,
+and the snapshot is hidden (`#root[data-prerendered]`) until the page mounts, so it only serves
+crawlers.
 
 The product (app, login, feed, chat, backend) lives in the main Spurth repos and
 is **not** deployed from here.
@@ -59,7 +84,7 @@ is **not** deployed from here.
 | Path | Source |
 | --- | --- |
 | `/` | the landing page (`src/LandingPage.js`), prerendered for crawlers |
-| `/privacy/`, `/terms/`, `/delete-account/` | `public/*.html` — Play Console links to these, keep them up |
+| `/privacy/`, `/terms/`, `/delete-account/` | `public/*.html`: Play Console links to these, keep them up |
 | `/.well-known/assetlinks.json` | Android App Links verification for the installed app |
 | `/robots.txt`, `/sitemap.xml`, `/favicon.png`, `/og-image.png` | `public/` + `scripts/postbuild.js` |
 | anything else (old app links like `/login`, `/event/17`) | shows the landing page (served as `404.html`) |
@@ -92,6 +117,6 @@ old app links such as `/login` or `/event/17` show this page (with a 404 status)
 
 ## When the platform is ready
 
-Put the real buttons back (see the main repo's `src/screens/LandingScreen.js`, which
-this page was copied from) or point spurth.com at the full web app again (the main repo's
-deploy workflow is manual-only until then).
+Point the call-to-action buttons at the app's real sign-up (`BUTTON_TARGET` and `jump('signup')` in
+`src/LandingPage.js`) or point spurth.com at the full web app again (the main repo's deploy workflow is
+manual-only until then).

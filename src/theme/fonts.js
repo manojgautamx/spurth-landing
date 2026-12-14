@@ -1,9 +1,7 @@
+// The design uses two families: Gabarito (weight 800) for headlines and the
+// category strip, Manrope (200 to 800) for everything else. Both are served from
+// this site as woff2 (see src/fonts.js).
 export const Fonts = {
-  regular: 'Manrope-Regular',
-  medium: 'Manrope-Medium',
-  semibold: 'Manrope-SemiBold',
-  bold: 'Manrope-Bold',
-  extrabold: 'Manrope-ExtraBold',
-  // Syne (variable, 400-800). Headlines use it at weight 800.
-  display: 'Syne',
+  display: "'Gabarito', 'Manrope', system-ui, sans-serif",
+  body: "'Manrope', system-ui, sans-serif",
 };

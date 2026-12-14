@@ -13,8 +13,6 @@
     "@react-native/assets-registry": "0.78.2",
     "react": "19.0.0",
     "react-dom": "19.0.0",
-    "react-native-svg": "15.15.5",
-    "react-native-vector-icons": "10.3.0",
     "react-native-web": "0.21.2"
   },
   "devDependencies": {
