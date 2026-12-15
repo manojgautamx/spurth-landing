@@ -103,13 +103,12 @@ animates in, and every card and message is simply there.
 
 ## Email sign-up
 
-`src/config.js`. The site is static, so the form posts to [FormSubmit](https://formsubmit.co) (a free
-form-to-email service). Each sign-up lands in `WAITLIST_INBOX` as an email reading "I want to be beta
-tester", with the visitor's address as the reply-to. One-time setup: the first sign-up makes FormSubmit
-email a confirmation link to that inbox; click it once and every later sign-up is delivered. (It then
-offers a random alias for the address; use it in `WAITLIST_ENDPOINT` to keep the address out of the page.)
-FormSubmit is listed in `public/privacy.html`. With `WAITLIST_ENDPOINT` empty the form falls back to
-opening the visitor's mail app addressed to `CONTACT_EMAIL`.
+`src/config.js`. The site is static, so the form posts to [Web3Forms](https://web3forms.com) (free
+form-to-email). Each sign-up arrives as an email reading "I want to be beta tester", with the visitor's
+address as the reply-to. Setup: enter the inbox address at web3forms.com, paste the access key it emails
+you into `WEB3FORMS_KEY`. The key is public by design (it can only mail that one inbox). While it is
+empty the form opens the visitor's mail app addressed to `WAITLIST_INBOX`. Web3Forms is listed in
+`public/privacy.html`.
 
 ## Fonts
 

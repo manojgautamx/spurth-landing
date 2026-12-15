@@ -6,7 +6,7 @@ import React, { useContext, useRef, useState } from 'react';
 import { Animated } from 'react-native';
 import { Fonts } from './theme/fonts';
 import { Depth, MotionContext } from './motion';
-import { WAITLIST_ENDPOINT, WAITLIST_MESSAGE, CONTACT_EMAIL } from './config';
+import { WEB3FORMS_KEY, WAITLIST_ENDPOINT, WAITLIST_MESSAGE, WAITLIST_INBOX } from './config';
 
 // ---- helpers
 
@@ -260,21 +260,21 @@ export function SignupForm({ item }) {
     if (!/^\S+@\S+\.\S+$/.test(v)) { setState('invalid'); if (inputRef.current) inputRef.current.focus(); return; }
     if (!WAITLIST_ENDPOINT) {
       // No destination configured yet (src/config.js): hand the address to the visitor's mail app.
-      const body = `Please add ${v} to the Spurth early access list.`;
-      window.location.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Early access')}&body=${encodeURIComponent(body)}`;
+      const body = `I want to be beta tester. My email: ${v}`;
+      window.location.href = `mailto:${WAITLIST_INBOX}?subject=${encodeURIComponent('Spurth beta tester')}&body=${encodeURIComponent(body)}`;
       setState('mailed');
       return;
     }
     setState('sending');
     try {
-      // `email` becomes the mail's reply-to; `_honey` is a trap field bots fill in (it is hidden).
+      // `email` becomes the mail's reply-to; `botcheck` is a trap field bots fill in (it is hidden).
       const res = await fetch(WAITLIST_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ email: v, message: WAITLIST_MESSAGE, _subject: `Spurth beta tester: ${v}`, _template: 'table', _captcha: 'false', _honey: honey }),
+        body: JSON.stringify({ access_key: WEB3FORMS_KEY, from_name: 'Spurth website', subject: `Spurth beta tester: ${v}`, email: v, message: WAITLIST_MESSAGE, botcheck: honey }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.success === 'false' || data.success === false) throw new Error(data.message || String(res.status));
+      if (!res.ok || data.success !== true) throw new Error(data.message || String(res.status));
       setEmail('');
       setState('done');
     } catch (err) {
