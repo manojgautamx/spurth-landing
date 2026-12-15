@@ -154,7 +154,7 @@ function Frame({ name, i, sec, ctx, geo, extra = 0, children, onPointerMove, onP
   const secs = (wide ? DESKTOP : PHONE).sections;
   const overlap = i === 0 ? 0 : tops[i - 1] + secs[ORDER[i - 1]].h - tops[i];
   const { top, h, pin } = geo;
-  const bg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${sec.w} ${sec.h}" preserveAspectRatio="${extra ? 'none' : 'xMidYMid slice'}" width="100%" height="100%" style="display:block" aria-hidden="true">${sec.bg}</svg>`;
+  const bg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${sec.w} ${sec.h}" preserveAspectRatio="${extra ? 'none' : 'xMidYMin slice'}" width="100%" height="100%" style="display:block" aria-hidden="true">${sec.bg}</svg>`;
   const how = name === 'go-with' ? <div id="how-it-works" style={{ position: 'absolute', left: 0, top: 0 }} /> : null;
   const frame = (
     <div id={pin ? undefined : IDS[name]} className="section" data-section={name} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave}
