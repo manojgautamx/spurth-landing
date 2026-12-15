@@ -175,8 +175,8 @@ const simplifyActivity = (html) => html
 // Photo captions in the style of the Hike tile's pill. The Hike tile has its own from the
 // design; these two are added to other tiles, sized to the tile.
 const CAPTIONS = {
-  'High five': ['Patan photo walk', '9 went, 54 photos shared'],
-  'Study group': ['Momo crawl, Thamel', '14 went, 37 photos shared'],
+  'High five': ['Weekend ridge walk', '9 went, 54 photos shared'],
+  'Beach at sunset': ['Cloud-spotting', '2 went, 12 photos shared', 'top'], // the people are at the bottom of this photo
 };
 function withCaption(it) {
   const cap = CAPTIONS[it.name];
@@ -184,7 +184,7 @@ function withCaption(it) {
   const { rect: r } = it;
   const small = r.w < 200;
   const h = small ? 46 : 68;
-  const lab = { x: r.x + (small ? 8 : 14), y: r.y + r.h - (small ? 8 : 14) - h, w: r.w - (small ? 16 : 28), h, rx: small ? 12 : 16, fill: '#0A0A0C', stroke: null, strokeOpacity: null, sw: 0 };
+  const lab = { x: r.x + (small ? 8 : 14), y: cap[2] === 'top' ? r.y + (small ? 8 : 14) : r.y + r.h - (small ? 8 : 14) - h, w: r.w - (small ? 16 : 28), h, rx: small ? 12 : 16, fill: '#0A0A0C', stroke: null, strokeOpacity: null, sw: 0 };
   const tx = lab.x + (small ? 10 : 16);
   const t = (k, size, weight, fill, top, lh, line) => ({ k: 'text', family: 'Manrope', size, weight, ls: '0em', fill, fillOpacity: null, lines: [line], lh, top, x: tx, width: 100 });
   const texts = small
