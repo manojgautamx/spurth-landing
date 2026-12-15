@@ -103,10 +103,13 @@ animates in, and every card and message is simply there.
 
 ## Email sign-up
 
-`src/config.js`. With `WAITLIST_ENDPOINT` empty (the default) the form opens the visitor's mail app with
-a ready-to-send message to `CONTACT_EMAIL`: nothing is lost, nothing is stored. Set `WAITLIST_ENDPOINT`
-to a URL that accepts a JSON POST (`{ "email": "..." }`: a Formspree form, a Google Apps Script web app,
-a Supabase edge function) and the form posts there and shows the thank-you in place.
+`src/config.js`. The site is static, so the form posts to [FormSubmit](https://formsubmit.co) (a free
+form-to-email service). Each sign-up lands in `WAITLIST_INBOX` as an email reading "I want to be beta
+tester", with the visitor's address as the reply-to. One-time setup: the first sign-up makes FormSubmit
+email a confirmation link to that inbox; click it once and every later sign-up is delivered. (It then
+offers a random alias for the address; use it in `WAITLIST_ENDPOINT` to keep the address out of the page.)
+FormSubmit is listed in `public/privacy.html`. With `WAITLIST_ENDPOINT` empty the form falls back to
+opening the visitor's mail app addressed to `CONTACT_EMAIL`.
 
 ## Fonts
 

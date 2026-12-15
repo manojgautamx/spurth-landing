@@ -6,7 +6,7 @@ import React, { useContext, useRef, useState } from 'react';
 import { Animated } from 'react-native';
 import { Fonts } from './theme/fonts';
 import { Depth, MotionContext } from './motion';
-import { WAITLIST_ENDPOINT, CONTACT_EMAIL } from './config';
+import { WAITLIST_ENDPOINT, WAITLIST_MESSAGE, CONTACT_EMAIL } from './config';
 
 // ---- helpers
 
@@ -249,6 +249,7 @@ export function Faq({ items, answers }) {
 export function SignupForm({ item }) {
   const { field, button, placeholder } = item;
   const [email, setEmail] = useState('');
+  const [honey, setHoney] = useState('');
   const [state, setState] = useState('idle'); // idle | invalid | sending | done | mailed | error
   const inputRef = useRef(null);
   const stacked = button.rect.y > field.y + field.h - 1; // phones: the button sits under the field
@@ -266,8 +267,14 @@ export function SignupForm({ item }) {
     }
     setState('sending');
     try {
-      const res = await fetch(WAITLIST_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ email: v }) });
-      if (!res.ok) throw new Error(String(res.status));
+      // `email` becomes the mail's reply-to; `_honey` is a trap field bots fill in (it is hidden).
+      const res = await fetch(WAITLIST_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ email: v, message: WAITLIST_MESSAGE, _subject: `Spurth beta tester: ${v}`, _template: 'table', _captcha: 'false', _honey: honey }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.success === 'false' || data.success === false) throw new Error(data.message || String(res.status));
       setEmail('');
       setState('done');
     } catch (err) {
@@ -278,7 +285,7 @@ export function SignupForm({ item }) {
   const message = {
     invalid: ['Enter a valid email address.', '#FF8563'],
     sending: ['Sending…', '#B9B6C6'],
-    done: ["You're on the list. We'll email you when Spurth opens near you.", '#50E6E3'],
+    done: ["You're in. We'll email you when the beta opens.", '#50E6E3'],
     mailed: ['Your email app should have opened with a message to send. Nothing is saved until you send it.', '#50E6E3'],
     error: ['Something went wrong. Please try again in a moment.', '#FF8563'],
   }[state];
@@ -298,6 +305,7 @@ export function SignupForm({ item }) {
           style={{ position: 'absolute', left: inputLeft, top: 0, width: inputW, height: '100%', border: 0, outline: 0, background: 'transparent', padding: 0, fontFamily: Fonts.body, fontSize: placeholder.size, fontWeight: 500, color: '#0A0A0C' }}
         />
       </div>
+      <input type="text" name="_honey" tabIndex={-1} autoComplete="off" aria-hidden="true" value={honey} onChange={(e) => setHoney(e.target.value)} style={{ position: 'absolute', left: -9999, width: 1, height: 1, opacity: 0, pointerEvents: 'none' }} />
       <button
         type="submit" className="cta" disabled={state === 'sending'}
         style={{ position: 'absolute', left: button.rect.x, top: button.rect.y, width: button.rect.w, height: button.rect.h, borderRadius: button.rect.rx, background: button.rect.fill, color: l.fill, border: 0, cursor: 'pointer', pointerEvents: 'auto', fontFamily: family(l), fontSize: l.size, fontWeight: l.weight, letterSpacing: l.ls, whiteSpace: 'nowrap' }}

@@ -141,6 +141,29 @@ function radarLayers(item, { wide, vh }) {
   ];
 }
 
+
+// The two card covers in the hero's phone screen (Futsal Play, Sunrise hike) are redrawn as
+// plain outline drawings, black on light grey, with no heads and no colour. Each cover is
+// the group the design clips to the card (`clip-path="url(#..._cFutsal)"`); only its
+// contents are swapped, so the card's border, date badge and distance pill stay as drawn.
+// (Go With's phone has its own cards and is left alone.)
+const LINE = 'stroke="#0A0A0C" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"';
+const COVERS = {
+  Futsal: `<rect width="358" height="186" fill="#F4F3F9"/><path d="M-10 150H370" fill="none" ${LINE}/>`
+    + '<g stroke="#0A0A0C" stroke-width="2" opacity=".35"><path d="M258 62V148M284 62V148M310 62V148M236 90H334M236 120H334"/></g>'
+    + `<path d="M232 150V60H336V150" fill="none" ${LINE}/>`
+    + `<path d="M84 106h14M76 122h16M88 138h12" fill="none" ${LINE}/>`
+    + `<circle cx="150" cy="114" r="28" fill="#fff" ${LINE}/>`
+    + `<path d="M150 103L160.5 110.6L156.5 123H143.5L139.5 110.6Z M150 103V92M160.5 110.6L171 107.3M156.5 123L163 131.8M143.5 123L137 131.8M139.5 110.6L129 107.3" fill="none" stroke="#0A0A0C" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>`,
+  Hike: `<rect width="358" height="186" fill="#F4F3F9"/><circle cx="268" cy="62" r="30" fill="#fff" ${LINE}/>`
+    + `<path d="M-10 168L82 58L132 112L192 44L300 168Z" fill="#fff" ${LINE}/>`
+    + `<path d="M66 78l16-20 16 20M176 66l16-22 16 22" fill="none" stroke="#0A0A0C" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>`
+    + `<path d="M-10 166C60 142 130 150 190 166S320 146 372 158V200H-10Z" fill="#F4F3F9" ${LINE}/>`
+    + `<path d="M318 128l-12 24h24zM318 152v8M342 136l-11 22h22zM342 158v8" fill="none" stroke="#0A0A0C" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`,
+};
+const COVER_RE = /(<g clip-path="url\(#\w*_c(Futsal|Hike)\)">)[\s\S]*?(<\/g><rect x="1" y="1" width="356" height="184")/g;
+const simplifyCovers = (html) => html.replace(COVER_RE, (_, open, name, close) => `${open}${COVERS[name]}${close}`);
+
 // How a piece of art moves: a depth, plus how it arrives.
 function artRule(name, it, n, ctx) {
   const { wide, vh, designW } = ctx;
@@ -293,7 +316,8 @@ function renderItems(name, sec, ctx, ui) {
           layers.forEach((l) => out.push(<Art key={`${key}-${l.k}`} item={{ ...it, html: l.html }} rule={l.rule} />));
           break;
         }
-        out.push(<Art key={key} item={it} rule={artRule(name, it, n, ctx)} label={it.name === 'Spurth logo' ? 'Spurth' : undefined} />);
+        const item = name === 'hero' && isPhone(it) ? { ...it, html: simplifyCovers(it.html) } : it;
+        out.push(<Art key={key} item={item} rule={artRule(name, it, n, ctx)} label={it.name === 'Spurth logo' ? 'Spurth' : undefined} />);
         break;
       }
       case 'text': {
