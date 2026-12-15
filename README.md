@@ -19,6 +19,11 @@ React.
   copy). `src/design/*` is generated: do not edit it by hand. To pull in a new version of the design,
   download its section SVGs into a folder and run `node scripts/extract-design-art.js <folder>`
   (needs `puppeteer`, already a dev dependency).
+- `scripts/extract-friends.js <characterssvg.svg>` cuts the two groups of friends in the Closing section
+  out of the character sheet into `src/design/friends.js` (symbols, loaded with the late artwork) and
+  `friendsBox.js` (sizes). They are drawn with flat outer and bottom edges, so the page anchors them to
+  the window's bottom corners (`Friends` in `LandingPage.js`) instead of the centred stage; the design
+  extractor skips them.
 - `src/parts.js` turns that data into DOM. Everything that is text or a control is real HTML: headings,
   links, buttons, a form, an accordion. Only the drawings are SVG. Text is placed by its first baseline,
   so it lands where the design has it.
@@ -38,7 +43,7 @@ per piece of art.
 
 | Tier | Speed | Used for |
 | --- | --- | --- |
-| far | 0.15 | speed lines |
+| far | 0.15 | the blobs and lines in every section's background, the Nearby map, speed lines |
 | back | 0.35 | the radar, the flying hero, the groups of friends, the hero connecting lines |
 | mid | 0.6 | faces, labels, the chat pills, wall columns 1 and 3 |
 | near | 0.85 | phones, cards, wall columns 2 and 4 |
@@ -46,10 +51,35 @@ per piece of art.
 A piece moves up to `speed x 120 px` (`x 48 px` on phones) either side of where it is drawn, and sits
 exactly where the design has it when its section is centred in the window. Only `transform` and `opacity`
 change. Text never moves. Pieces also pop or rise in as their section arrives. The hero has a load
-sequence (faces pop in one by one then drift, the phone settles), faces lean a few pixels towards the
-mouse (desktop, mouse only), and the category strip loops continuously and nudges with the scroll.
+sequence (faces pop in one by one then drift, the phone rises and tilts 3 degrees back to upright),
+faces lean a few pixels towards the mouse (desktop, mouse only), and the category strip loops
+continuously, nudges with the scroll, and pauses under a mouse.
 
-`prefers-reduced-motion: reduce` turns all of it off: no scroll motion, no loops, nothing animates in.
+Three more effects reach inside the artwork, in `src/effects.js` (one scroll listener, writes straight to
+a few elements, no layout reads):
+
+- **Far backgrounds.** The extractor tags each background shape (`data-far`). The page moves it at the
+  far depth. A shape that reaches the top or bottom edge of its section is only moved away from that
+  edge, so it never uncovers a strip of the plain fill.
+- **Curve flex** (desktop only). Each section's curved top edge is a clip path; its wave is scaled
+  vertically about its own centre line, up to 10 px at the peak: flatter as the join comes in, the
+  design's curve when the section is centred, deeper as it leaves.
+- **Phone-screen steps.** The extractor groups the shapes of the Go With and Chat phone screens into
+  `<g class="step">` cards and messages (`stepsFor` in `scripts/extract-design-art.js`: shapes whose
+  vertical extents are within 9 px of each other belong together; the header and Chat's message box
+  never move). On a desktop they are scrubbed, so scrolling back up takes them back out: Go With's
+  inside its pin, Chat's over the 0.7 screens before the section is centred. On a phone (or a desktop
+  window too tall to pin) they play once, in order, as the phone comes into view (`.step` in
+  `src/index.html`).
+
+**The Go With pin** (desktop, `LandingPage.js`). Go With's frame is `position: sticky` inside a track
+one window-height taller than it. The track pushes the sections below it down by that much. The frame
+comes to rest as the section is centred, holds for one screen of scrolling while its cards arrive, then
+moves on; its depth motion is frozen while it holds (`crossStops` in `src/motion.js`). Windows more than
+1.25x or less than 0.65x the section's height are not pinned.
+
+`prefers-reduced-motion: reduce` turns all of it off: no scroll motion, no pin, no loops, nothing
+animates in, and every card and message is simply there.
 
 ## Email sign-up
 

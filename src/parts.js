@@ -40,11 +40,13 @@ const family = (t) => (t.family === 'Gabarito' ? Fonts.display : Fonts.body);
 //   pop     {i}: faces pop in one after another when the page loads (hero)
 //   bob     idle float
 //   pointer k px of follow-the-mouse
-//   phoneIn the hero phone rises and settles on load
+//   phoneIn the hero phone rises, tilts and settles on load
+// An item with `steps` is a phone whose screen is drawn as that many `.step` groups (the
+// cards or messages); src/effects.js brings them in one by one as the page scrolls.
 export function Art({ item, rule = {}, label, tag }) {
   const { still, pop, bob, pointer, phoneIn, ...depth } = rule;
   let inner = (
-    <div style={{ width: '100%', height: '100%' }} dangerouslySetInnerHTML={{ __html: artSvg(item) }} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />
+    <div style={{ width: '100%', height: '100%' }} dangerouslySetInnerHTML={{ __html: artSvg(item) }} data-steps={item.steps || undefined} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />
   );
   const classes = [];
   if (pop != null) classes.push('face-pop');

@@ -21,7 +21,9 @@ import DESKTOP from './design/desktop';
 import PHONE from './design/phone';
 import SPRITE from './design/sprite';
 import { useLayout } from './responsive';
-import { MotionContext, SectionContext, usePrefersReducedMotion, useViewportHeight } from './motion';
+import { Depth, MotionContext, SectionContext, usePrefersReducedMotion, useViewportHeight } from './motion';
+import { useScrollEffects } from './effects';
+import FRIENDS from './design/friendsBox';
 import { Art, Copy, Cta, Chip, Tile, Marquee, Faq, SignupForm, artSvg, goTo, jump } from './parts';
 import { Fonts } from './theme/fonts';
 import { CONTACT_EMAIL } from './config';
@@ -36,6 +38,13 @@ const TOPS = {
 // Anchors for the nav, the buttons and the footer.
 const IDS = { hero: 'top', 'category-strip': 'activities', 'go-with': 'go-with', nearby: 'nearby', chat: 'chat', host: 'host', wall: 'wall', questions: 'questions', closing: 'signup', footer: 'footer' };
 const QUESTIONS_INDEX = ORDER.indexOf('questions');
+const GO_WITH_INDEX = ORDER.indexOf('go-with');
+// Go With holds still for about one screen of scrolling while the cards in its phone
+// arrive. A window more than 1.25x the section's height is left unpinned (the section would
+// have to be stretched to fill it), and so is one under 0.65x (too much of the phone would
+// be cropped away while it is held).
+const PIN_MAX_TALL = 1.25;
+const PIN_MIN_SHORT = 0.65;
 
 // Each layout has its own crop of every photo (the design shapes them to the tile): <name>.jpg
 // for the desktop layout, <name>-m.jpg for phones. Only the ones on screen are fetched.
@@ -80,7 +89,7 @@ let latePromise = null;
 function loadLateSprite() {
   if (!latePromise) {
     latePromise = new Promise((resolve, reject) => {
-      require.ensure([], () => resolve(require('./design/spriteLate').default), reject, 'design-late');
+      require.ensure([], () => resolve(require('./design/spriteLate').default + require('./design/friends').default), reject, 'design-late');
     });
     latePromise.catch(() => { latePromise = null; }); // a failed fetch can be tried again
   }
@@ -112,7 +121,7 @@ function artRule(name, it, n, ctx) {
       if (isPhone(it)) return { speed: 'near', enter: 'rise', from: { y: 70 } };
       return { speed: 'near', enter: 'rise', from: { y: 70 }, delay: vh * 0.08 }; // the request card
     case 'nearby':
-      if (it.name === 'Nearby map') return { speed: 'back', enter: 'pop' };
+      if (it.name === 'Nearby map') return { speed: 'far', enter: 'pop' };
       return { speed: 'mid', enter: 'pop', delay: stagger(n.label++, 0.045) };
     case 'chat':
       if (isFace(it)) return { speed: 'mid', enter: 'pop', delay: stagger(n.face++, 0.04) };
@@ -125,8 +134,6 @@ function artRule(name, it, n, ctx) {
     case 'wall':
     case 'questions':
       return { speed: 'mid', enter: 'pop', delay: stagger(n.face++, 0.05) };
-    case 'closing':
-      return { speed: 'back', enter: 'converge', from: { x: it.name === 'Friends left' ? -(wide ? 90 : 40) : (wide ? 90 : 40), y: wide ? 140 : 90 } };
     case 'footer':
       if (it.name === 'Wordmark') return { speed: 0, enter: 'rise', from: { y: 60 } };
       return { still: true };
@@ -137,31 +144,72 @@ function artRule(name, it, n, ctx) {
 
 // ---- one section
 
-function Frame({ name, i, sec, ctx, topPx, extra = 0, children, onPointerMove, onPointerLeave }) {
+// `geo` is the section's place on the page (screen px): { top, h, pin }. A section with a
+// `pin` is the one that holds still while the page scrolls past it (Go With on a
+// desktop): its frame is `position: sticky` inside a taller track, and the sections after
+// it are pushed down by the extra scroll distance.
+function Frame({ name, i, sec, ctx, geo, extra = 0, children, onPointerMove, onPointerLeave }) {
   const { scale, wide } = ctx;
   const tops = wide ? TOPS.wide : TOPS.narrow;
   const secs = (wide ? DESKTOP : PHONE).sections;
   const overlap = i === 0 ? 0 : tops[i - 1] + secs[ORDER[i - 1]].h - tops[i];
-  const h = (sec.h + extra) * scale;
+  const { top, h, pin } = geo;
   const bg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${sec.w} ${sec.h}" preserveAspectRatio="${extra ? 'none' : 'xMidYMid slice'}" width="100%" height="100%" style="display:block" aria-hidden="true">${sec.bg}</svg>`;
-  return (
-    <div id={IDS[name]} className="section" data-section={name} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave} style={{ position: 'relative', height: h, marginTop: -overlap * scale, zIndex: i + 1, overflow: 'hidden' }}>
-      <SectionContext.Provider value={{ top: topPx, h }}>
+  const how = name === 'go-with' ? <div id="how-it-works" style={{ position: 'absolute', left: 0, top: 0 }} /> : null;
+  const frame = (
+    <div id={pin ? undefined : IDS[name]} className="section" data-section={name} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave}
+      style={pin
+        ? { position: 'sticky', top: pin.stick, height: h, overflow: 'hidden' }
+        : { position: 'relative', height: h, marginTop: -overlap * scale, zIndex: i + 1, overflow: 'hidden' }}>
+      <SectionContext.Provider value={{ top, h, pin: pin ? { start: pin.start, len: pin.len } : null }}>
         <div style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' }} dangerouslySetInnerHTML={{ __html: bg }} />
+        {pin ? null : how}
         {children}
       </SectionContext.Provider>
     </div>
   );
+  if (!pin) return frame;
+  return (
+    <div id={IDS[name]} style={{ position: 'relative', height: h + pin.len, marginTop: -overlap * scale, zIndex: i + 1 }}>
+      {how}
+      {frame}
+    </div>
+  );
 }
 
-// The section's artwork and copy, positioned in the design's pixels and scaled to the window.
-function Stage({ ctx, sec, extra = 0, children }) {
+// The section's artwork and copy, positioned in the design's pixels and scaled to the
+// window. `dy` centres it in a frame that is taller than the design (a pinned section in a
+// tall window).
+function Stage({ ctx, sec, extra = 0, dy = 0, children }) {
   const { scale, designW } = ctx;
   return (
-    <div style={{ position: 'absolute', left: '50%', top: 0, width: designW, height: sec.h + extra, transform: `translateX(${(-designW * scale) / 2}px) scale(${scale})`, transformOrigin: '0 0' }}>
+    <div style={{ position: 'absolute', left: '50%', top: 0, width: designW, height: sec.h + extra, transform: `translate(${(-designW * scale) / 2}px, ${dy}px) scale(${scale})`, transformOrigin: '0 0' }}>
       {children}
     </div>
   );
+}
+
+// The two groups of friends at the bottom corners of the Closing section. Each is drawn with a
+// flat edge on its outer side and along the bottom, so it is anchored to the window's corner
+// (not placed in the centred stage) and the flat edges always sit on the window's edges, at
+// any width. The size follows the design's: 1.12x the sheet at desktop scale, 0.55x on phones.
+// They slide in from the sides once and hold still afterwards: a group that drifted up would
+// lift its flat bottom off the section's edge.
+function Friends({ ctx, h }) {
+  const { wide, scale, width } = ctx;
+  const unit = (wide ? 1.12 : 0.55) * scale;
+  const slide = (wide ? 90 : 40) * scale;
+  return ['left', 'right'].map((side) => {
+    const w = FRIENDS[side].w * unit;
+    const ht = FRIENDS[side].h * unit;
+    return (
+      <Depth key={side} box={{ x: side === 'left' ? 0 : width - w, y: h - ht, w, h: ht }} speed={0} enter="converge" from={{ x: side === 'left' ? -slide : slide, y: (wide ? 140 : 90) * scale }}>
+        <svg width="100%" height="100%" viewBox={`0 0 ${FRIENDS[side].w} ${FRIENDS[side].h}`} aria-hidden="true" style={{ display: 'block' }}>
+          <use href={`#friends-${side}`} width={FRIENDS[side].w} height={FRIENDS[side].h} />
+        </svg>
+      </Depth>
+    );
+  });
 }
 
 function Menu({ item, open, onToggle, onPick }) {
@@ -317,6 +365,25 @@ export default function LandingPage() {
     return () => obs.disconnect();
   }, [wide]);
 
+  // Where every section sits on the page, in screen px. Opening a question moves the ones
+  // below it (faqExtra); the pin makes Go With a taller track, which moves the ones below it.
+  const goWithH = data.sections['go-with'].h * scale;
+  const pinOn = wide && !reduced && vh <= goWithH * PIN_MAX_TALL && vh >= goWithH * PIN_MIN_SHORT;
+  // The pinned frame is at least as tall as the window, with the design centred in it, and
+  // sticks at the offset that centres it vertically.
+  const frameH = Math.max(goWithH, vh);
+  const pinLen = pinOn ? Math.round(vh) : 0;
+  const pinShift = pinOn ? pinLen + (frameH - goWithH) : 0;
+  const geo = ORDER.map((name, i) => {
+    const top = (tops[i] + (i > QUESTIONS_INDEX ? faqExtra : 0)) * scale + (i > GO_WITH_INDEX ? pinShift : 0);
+    if (pinOn && i === GO_WITH_INDEX) {
+      const stick = (vh - frameH) / 2;
+      return { name, top, h: frameH, pin: { stick, start: top - stick, len: pinLen, dy: (frameH - goWithH) / 2 } };
+    }
+    return { name, top, h: (data.sections[name].h + (i === QUESTIONS_INDEX ? faqExtra : 0)) * scale, pin: null };
+  });
+  useScrollEffects({ scrollY, reduced, wide, scale, vh, geo, data, lateSprite });
+
   const motion = { scrollY, vh, reduced, wide, scale };
   const handleScroll = Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: false });
 
@@ -329,18 +396,17 @@ export default function LandingPage() {
           {ORDER.map((name, i) => {
             const sec = data.sections[name];
             const extra = i === QUESTIONS_INDEX ? faqExtra : 0;
-            const topPx = (tops[i] + (i > QUESTIONS_INDEX ? faqExtra : 0)) * scale;
             const hero = name === 'hero';
             return (
-              <Frame key={name} name={name} i={i} sec={sec} ctx={ctx} topPx={topPx} extra={extra} onPointerMove={hero ? onHeroMove : undefined} onPointerLeave={hero ? onHeroLeave : undefined}>
+              <Frame key={name} name={name} i={i} sec={sec} ctx={ctx} geo={geo[i]} extra={extra} onPointerMove={hero ? onHeroMove : undefined} onPointerLeave={hero ? onHeroLeave : undefined}>
                 {name === 'category-strip' ? (
                   <Marquee strip={DESKTOP.sections['category-strip']} k={wide ? 1 : 26 / 34} scale={scale} viewW={width} centerY={wide ? 42.4 : 34.2} />
                 ) : (
-                  <Stage ctx={ctx} sec={sec} extra={extra}>
-                    {name === 'go-with' && <div id="how-it-works" style={{ position: 'absolute', left: 0, top: 0 }} />}
+                  <Stage ctx={ctx} sec={sec} extra={extra} dy={geo[i].pin ? geo[i].pin.dy : 0}>
                     {renderItems(name, sec, ctx, ui)}
                   </Stage>
                 )}
+                {name === 'closing' && <Friends ctx={ctx} h={geo[i].h} />}
               </Frame>
             );
           })}

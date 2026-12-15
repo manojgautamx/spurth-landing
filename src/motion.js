@@ -12,6 +12,8 @@
 // Travel is `speed x MAX_TRAVEL` pixels either side of the piece's drawn position:
 // 120 px on desktop, 48 px on phones. Only transform and opacity change. A piece
 // sits exactly where the design draws it when its section is centred in the window.
+// (The far layer also includes the shapes in each section's own background; those
+// are moved by src/effects.js, which shares crossT with this file.)
 //
 // It all hangs off the page's one scroll offset (an Animated.Value). The sections'
 // positions are known from the design (they are stacked at fixed offsets), so there
@@ -46,8 +48,30 @@ export function useViewportHeight() {
 
 // { scrollY, vh, reduced, wide, scale }: shared by the whole page.
 export const MotionContext = createContext(null);
-// { top, h }: where the current section sits on the page, in screen pixels.
-export const SectionContext = createContext({ top: 0, h: 0 });
+// { top, h, pin }: where the current section sits on the page, in screen pixels. `pin`
+// is { start, len } for a section that holds still while the page scrolls (see
+// LandingPage): the scroll offset it sticks at, and how far the page scrolls while it does.
+export const SectionContext = createContext({ top: 0, h: 0, pin: null });
+
+// The scroll offsets a section's depth motion runs between, and its keyframes: +1 as the
+// section's top meets the bottom of the window, 0 where the section is centred in the
+// window (where the design draws it), -1 as its bottom leaves the top. A pinned section
+// is at 0 for the whole pin: it comes to rest centred, holds, then moves on.
+export function crossStops(s, vh) {
+  const a = s.top - vh;
+  const b = s.top + s.h + (s.pin ? s.pin.len : 0);
+  return s.pin ? { at: [a, s.pin.start, s.pin.start + s.pin.len, b], t: [1, 0, 0, -1] } : { at: [a, b], t: [1, -1] };
+}
+
+// The same keyframes as a number, for effects that are not Animated values.
+export function crossT(y, s, vh) {
+  const { at, t } = crossStops(s, vh);
+  if (y <= at[0]) return t[0];
+  for (let i = 1; i < at.length; i++) {
+    if (y <= at[i]) return at[i] === at[i - 1] ? t[i] : t[i - 1] + ((t[i] - t[i - 1]) * (y - at[i - 1])) / (at[i] - at[i - 1]);
+  }
+  return t[t.length - 1];
+}
 
 // Positions a piece of art (box in the design's pixels) and moves it with the scroll.
 //   speed    a depth name or a number
@@ -67,10 +91,14 @@ export function Depth({ box, speed = 'mid', mode = 'cross', travel = 1, driftX =
     if (!m || m.reduced) return null;
     const { scrollY, vh, wide, scale } = m;
     const k = (typeof speed === 'number' ? speed : DEPTH[speed]) * MAX_TRAVEL[wide ? 'wide' : 'narrow'] * travel / scale;
-    const range = mode === 'exit' ? [s.top, s.top + s.h] : [s.top - vh, s.top + s.h];
     const clamp = { extrapolate: 'clamp' };
-    let ty = k ? scrollY.interpolate({ inputRange: range, outputRange: mode === 'exit' ? [0, -k] : [k, -k], ...clamp }) : null;
-    const tx = driftX ? scrollY.interpolate({ inputRange: range, outputRange: mode === 'exit' ? [0, driftX] : [-driftX, driftX], ...clamp }) : null;
+    // 'exit' runs from the top of the page to the end of the section; 'cross' follows the
+    // section across the window (see crossStops)
+    const stops = crossStops(s, vh);
+    const cross = (by) => ({ inputRange: stops.at, outputRange: stops.t.map((t) => t * by) });
+    const exit = (end) => ({ inputRange: [s.top, s.top + s.h], outputRange: [0, end] });
+    let ty = k ? scrollY.interpolate({ ...(mode === 'exit' ? exit(-k) : cross(k)), ...clamp }) : null;
+    const tx = driftX ? scrollY.interpolate({ ...(mode === 'exit' ? exit(driftX) : cross(-driftX)), ...clamp }) : null;
 
     const transform = [];
     let opacity = null;
@@ -94,7 +122,7 @@ export function Depth({ box, speed = 'mid', mode = 'cross', travel = 1, driftX =
     if (tx) transform.unshift({ translateX: tx });
     if (ty) transform.unshift({ translateY: ty });
     return { transform, ...(opacity ? { opacity } : null) };
-  }, [m && m.scrollY, m && m.vh, m && m.reduced, m && m.wide, m && m.scale, s.top, s.h, speed, mode, travel, driftX, enter, delay, from && from.x, from && from.y]);
+  }, [m && m.scrollY, m && m.vh, m && m.reduced, m && m.wide, m && m.scale, s.top, s.h, s.pin && s.pin.start, s.pin && s.pin.len, speed, mode, travel, driftX, enter, delay, from && from.x, from && from.y]);
 
   if (!animated) return <div style={{ ...wrap, pointerEvents, ...style }}>{children}</div>;
   return <Animated.View pointerEvents={pointerEvents} style={[wrap, style, animated]}>{children}</Animated.View>;

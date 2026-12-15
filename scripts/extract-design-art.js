@@ -71,6 +71,48 @@ function inPage() {
     const pad = 6;
     return { x: Math.floor(x0 - pad), y: Math.floor(y0 - pad), w: Math.ceil(x1 - x0 + pad * 2), h: Math.ceil(y1 - y0 + pad * 2) };
   };
+  // The phone screens in Go With and Chat are flat lists of shapes. Group them into the
+  // things a person sees arrive one at a time (a card, a message), so the page can reveal
+  // them in turn as the section scrolls. Shapes are grouped by vertical overlap: a new group
+  // starts where there is a gap of more than 9 px (measured on the desktop phone, whose
+  // screen is 614.6 px tall; the phone layout's smaller screen scales it down). The header
+  // is the first group and only takes shapes that overlap it, so it stays apart from the
+  // poster below. It never moves; neither does Chat's last group (the message box).
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const stepsFor = (el, name) => {
+    // the phone layout wraps the phone in an unnamed group, so read the name from inside
+    const phoneId = /^Phone \//.test(name) ? name : ((el.querySelector('g[id^="Phone / "]') || el).getAttribute('id') || '');
+    if (!/^Phone \/ (Go With|Chat)$/.test(phoneId)) return 0;
+    const screen = [...el.querySelectorAll('g')].find((g) => g.getAttribute('id') === 'Screen');
+    if (!screen) return 0;
+    const holder = screen.querySelector(':scope > g[clip-path]') || screen;
+    const full = holder.getBoundingClientRect().height;
+    const gap = (9 * full) / 614.6;
+    // the screen's own backdrop (one shape as tall as the screen) stays put, outside the groups
+    const kids = [...holder.children].filter((c) => !/^(clippath|defs|filter)$/i.test(c.tagName) && c.getBoundingClientRect().height < full * 0.9);
+    const groups = [];
+    kids.forEach((c) => {
+      const r = c.getBoundingClientRect();
+      const g = groups[groups.length - 1];
+      if (g && r.top <= g.bottom + (groups.length === 1 ? 0 : gap)) { g.items.push(c); g.bottom = Math.max(g.bottom, r.bottom); }
+      else groups.push({ items: [c], top: r.top, bottom: r.bottom });
+    });
+    // a hairline (a divider) belongs with the group above it
+    for (let i = groups.length - 1; i > 0; i--) {
+      if (groups[i].bottom - groups[i].top < 5) { groups[i - 1].items.push(...groups[i].items); groups.splice(i, 1); }
+    }
+    const last = phoneId === 'Phone / Chat' ? groups.length - 1 : groups.length;
+    let k = 0;
+    groups.forEach((g, i) => {
+      if (i === 0 || i >= last) return;
+      const w = document.createElementNS(SVG_NS, 'g');
+      w.setAttribute('class', 'step');
+      w.setAttribute('data-k', String(k++));
+      g.items[0].parentNode.insertBefore(w, g.items[0]);
+      g.items.forEach((c) => w.appendChild(c));
+    });
+    return k;
+  };
   // The design has a few shapes with an empty presentation attribute (fill=""). A browser
   // ignores an invalid value, so the shape inherits from its group, but once the shape is
   // lifted out of that group it would fall back to the default (black). Pin the inherited
@@ -81,21 +123,52 @@ function inPage() {
         if (n.getAttribute(a) === '') n.setAttribute(a, getComputedStyle(n)[a]);
       });
     });
-    return { k: 'art', name, ...box(el), html: el.outerHTML };
+    const b = box(el);
+    const steps = stepsFor(el, name);
+    return { k: 'art', name, ...b, ...(steps ? { steps } : null), html: el.outerHTML };
   };
 
   const items = [];
   const bg = [];
   let defs = '';
   let unnamed = 0;
+  let join = null; // the curved top edge: its clip path's id and the line the wave centres on
 
   const walk = (el, depth) => {
     const tag = el.tagName.toLowerCase();
     const id = el.getAttribute('id') || '';
     if (tag === 'defs') { defs += el.innerHTML; return; }
     // The previous section's colour (shown through the curved top edge) and the section's own background.
-    if (id === 'Previous section' || id === 'Background') { bg.push(el.outerHTML); return; }
+    if (id === 'Previous section') { bg.push(el.outerHTML); return; }
+    if (id === 'Background') {
+      // Everything after the base fill is a "far" shape the page slides slowly as the section
+      // passes. They are clipped by the curved top edge, so the joins stay where they are.
+      // data-far says which edges of the section a shape touches (t, b): the page only slides
+      // such a shape away from that edge, so it never uncovers a strip of the base fill.
+      [...el.children].slice(1).forEach((c) => {
+        if (/^(clippath|defs|filter)$/i.test(c.tagName)) return;
+        const bb = c.getBBox();
+        c.setAttribute('data-far', (bb.y <= 1.5 ? 't' : '') + (bb.y + bb.height >= H - 1.5 ? 'b' : ''));
+        c.setAttribute('data-by', `${clean(bb.y)},${clean(bb.height)}`);
+      });
+      const clip = /#([^)]+)/.exec(el.getAttribute('clip-path') || '');
+      const wave = clip && svg.querySelector('#' + CSS.escape(clip[1]) + ' path');
+      if (wave) {
+        // the wave itself, without the "V3000 H0 z" that closes it downwards
+        const probe = document.createElementNS(SVG_NS, 'path');
+        probe.setAttribute('d', wave.getAttribute('d').split('V')[0]);
+        svg.appendChild(probe);
+        const bb = probe.getBBox();
+        probe.remove();
+        join = { clip: clip[1], y0: clean(bb.y + bb.height / 2), amp: clean(bb.height / 2) };
+      }
+      bg.push(el.outerHTML);
+      return;
+    }
     if (tag === 'rect' && !bg.length && depth === 0 && num(el.getAttribute('width')) >= W - 1) { bg.push(el.outerHTML); return; }
+    // The groups of friends in the Closing section come from the character sheet instead
+    // (scripts/extract-friends.js): they are anchored to the window's corners, not placed in the stage.
+    if (/^Friends (left|right)$/.test(id)) return;
     if (tag === 'text') { items.push(textItem(el)); return; }
     if (tag === 'g' && (id === 'Copy' || id === 'Nav')) { [...el.children].forEach((c) => walk(c, depth + 1)); return; }
     if (tag === 'g' && id.startsWith('Button /')) {
@@ -131,7 +204,7 @@ function inPage() {
     }
   };
   [...svg.children].forEach((c) => walk(c, 0));
-  return { W, H, defs, bg, items };
+  return { W, H, defs, bg, items, join };
 }
 
 // Font metrics (ascent/descent as a fraction of the font size), measured with the
@@ -219,7 +292,7 @@ async function measureFonts(page) {
       const items = data.items.map((it) => {
         if (it.k === 'art') {
           const html = share(fix(it.html));
-          return { k: 'art', name: it.name, x: it.x, y: it.y, w: it.w, h: it.h, html };
+          return { k: 'art', name: it.name, x: it.x, y: it.y, w: it.w, h: it.h, ...(it.steps ? { steps: it.steps } : null), html };
         }
         if (it.k === 'tile') {
           const imgId = tileImg[it.pattern] || null;
@@ -235,7 +308,7 @@ async function measureFonts(page) {
 
       // ---- the host card's thumbnail is the only photo left inside an art piece; keep it as is.
       const bgHtml = share(fix(data.bg.join('')));
-      result[variant][name] = { w: data.W, h: data.H, bg: bgHtml, items };
+      result[variant][name] = { w: data.W, h: data.H, bg: bgHtml, join: data.join ? { clip: `${K}_${data.join.clip}`, y0: data.join.y0, amp: data.join.amp } : null, items };
     }
   }
   await browser.close();

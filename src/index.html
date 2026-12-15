@@ -102,7 +102,7 @@
       @keyframes face-pop { from { scale: 0.2; opacity: 0; } to { scale: 1; opacity: 1; } }
       @keyframes face-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
       .phone-in { animation: phone-in 800ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms both; }
-      @keyframes phone-in { from { translate: 0 48px; opacity: 0; } to { translate: 0 0; opacity: 1; } }
+      @keyframes phone-in { from { translate: 0 48px; rotate: 3deg; opacity: 0; } to { translate: 0 0; rotate: 0deg; opacity: 1; } }
       /* Faces lean towards the pointer: --px and --py are set on the hero by the page. */
       .px {
         transform: translate(calc(var(--px, 0) * var(--k, 0) * 1px), calc(var(--py, 0) * var(--k, 0) * 1px));
@@ -112,6 +112,19 @@
       /* ---- category strip: a loop that never stops ---- */
       .marquee-track { animation: marquee calc(var(--period, 1000) * 0.03s) linear infinite; will-change: transform; }
       @keyframes marquee { to { transform: translateX(calc(var(--period, 1000) * -1px)); } }
+      @media (hover: hover) { .marquee:hover .marquee-track { animation-play-state: paused; } }
+
+      /* ---- phone screens: the cards and messages arrive one by one (src/effects.js) ---- */
+      /* With a mouse and a tall enough window the page ties them to the scroll position and
+         sets their opacity and offset itself ("scrub"). Where the scroll is not tied to them
+         (a phone), they wait hidden and play once, in order, when the phone comes into view. */
+      [data-steps-mode="timed"] .step { opacity: 0; transform: translateY(34px); }
+      [data-steps-mode="timed"].on .step {
+        opacity: 1;
+        transform: none;
+        transition: opacity 420ms ease-out, transform 560ms cubic-bezier(0.2, 0.8, 0.2, 1);
+        transition-delay: calc(var(--k, 0) * 140ms);
+      }
 
       /* ---- people who ask for less motion get none: everything sits at its end state ---- */
       @media (prefers-reduced-motion: reduce) {
@@ -119,7 +132,8 @@
           animation: none !important;
           transition: none !important;
         }
-        .face-pop, .face-bob, .phone-in { opacity: 1; scale: 1; translate: 0 0; }
+        .face-pop, .face-bob, .phone-in { opacity: 1; scale: 1; translate: 0 0; rotate: 0deg; }
+        [data-steps-mode] .step { opacity: 1 !important; transform: none !important; }
         .px { transform: none; }
       }
     </style>
