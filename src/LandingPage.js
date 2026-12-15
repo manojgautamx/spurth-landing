@@ -164,6 +164,35 @@ const COVERS = {
 const COVER_RE = /(<g clip-path="url\(#\w*_c(Futsal|Hike)\)">)[\s\S]*?(<\/g><rect x="1" y="1" width="356" height="184")/g;
 const simplifyCovers = (html) => html.replace(COVER_RE, (_, open, name, close) => `${open}${COVERS[name]}${close}`);
 
+
+// "Can't find your thing?": the activity card's thumbnail is a line drawing of a kite instead
+// of a photo, and the activity is a livelier one than a study group.
+const KITE = '<rect width="72" height="72" rx="16" fill="#F4F3F9"/><g fill="none" stroke="#0A0A0C" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><path d="M42 8L58 28L42 50L26 28Z" fill="#fff"/><path d="M42 8V50M26 28H58"/><path d="M42 50C36 56 48 60 40 66M38 60l-5 2M42 63l5-1"/></g>';
+const simplifyActivity = (html) => html
+  .replace(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="\3" rx="[\d.]+" fill="url\(#[\w-]*p5\)"><\/rect>/, (_, x, y, w) => `<g transform="translate(${x} ${y}) scale(${(w / 72).toFixed(4)})">${KITE}</g>`)
+  .replace('Saturday study group', 'Sunday kite flying');
+
+// Photo captions in the style of the Hike tile's pill. The Hike tile has its own from the
+// design; these two are added to other tiles, sized to the tile.
+const CAPTIONS = {
+  'High five': ['Patan photo walk', '9 went, 54 photos shared'],
+  'Study group': ['Momo crawl, Thamel', '14 went, 37 photos shared'],
+};
+function withCaption(it) {
+  const cap = CAPTIONS[it.name];
+  if (!cap || it.label) return it;
+  const { rect: r } = it;
+  const small = r.w < 200;
+  const h = small ? 46 : 68;
+  const lab = { x: r.x + (small ? 8 : 14), y: r.y + r.h - (small ? 8 : 14) - h, w: r.w - (small ? 16 : 28), h, rx: small ? 12 : 16, fill: '#0A0A0C', stroke: null, strokeOpacity: null, sw: 0 };
+  const tx = lab.x + (small ? 10 : 16);
+  const t = (k, size, weight, fill, top, lh, line) => ({ k: 'text', family: 'Manrope', size, weight, ls: '0em', fill, fillOpacity: null, lines: [line], lh, top, x: tx, width: 100 });
+  const texts = small
+    ? [t(0, 12.5, 800, '#fff', lab.y + 8, 16, cap[0]), t(1, 11, 500, '#CFCCDC', lab.y + 25, 14, cap[1])]
+    : [t(0, 15.5, 800, '#fff', lab.y + 13, 20.15, cap[0]), t(1, 13.5, 500, '#CFCCDC', lab.y + 37, 17.55, cap[1])];
+  return { ...it, label: { rect: lab, texts } };
+}
+
 // How a piece of art moves: a depth, plus how it arrives.
 function artRule(name, it, n, ctx) {
   const { wide, vh, designW } = ctx;
@@ -316,7 +345,8 @@ function renderItems(name, sec, ctx, ui) {
           layers.forEach((l) => out.push(<Art key={`${key}-${l.k}`} item={{ ...it, html: l.html }} rule={l.rule} />));
           break;
         }
-        const item = name === 'hero' && isPhone(it) ? { ...it, html: simplifyCovers(it.html) } : it;
+        const item = name === 'hero' && isPhone(it) ? { ...it, html: simplifyCovers(it.html) }
+          : it.name === 'New activity card' ? { ...it, html: simplifyActivity(it.html) } : it;
         out.push(<Art key={key} item={item} rule={artRule(name, it, n, ctx)} label={it.name === 'Spurth logo' ? 'Spurth' : undefined} />);
         break;
       }
@@ -360,7 +390,7 @@ function renderItems(name, sec, ctx, ui) {
         // tiles are small, so the columns differ by less, and the full-width tile sits between.
         const speed = wide ? [0.65, -0.3, 0.45, -0.45][col] : it.rect.w > 300 ? 0.1 : [0.3, -0.1][col];
         const rule = { speed, travel: 1, ...fly };
-        out.push(<Tile key={key} item={it} src={src} rule={rule} />);
+        out.push(<Tile key={key} item={withCaption(it)} src={src} rule={rule} />);
         break;
       }
       case 'question':

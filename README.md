@@ -17,7 +17,7 @@ React.
   question, tile and form with its position, font, size and colour. It also saves the wall photos to
   `src/assets/wall/` (`<name>.jpg` for desktop, `<name>-m.jpg` for phones: each design crops its own
   copy). The files there are currently replaced by crops of the photos in `Original Photos Enhanced`
-  (eight photos for nine tiles; the dinner photo is cropped twice), saved at 2x the tile size under the
+  (ten photos for nine tiles; the dinner photo is not used), saved at 2x the tile size under the
   design's tile names, so re-running the extractor would overwrite them. `src/design/*` is generated: do not edit it by hand. To pull in a new version of the design,
   download its section SVGs into a folder and run `node scripts/extract-design-art.js <folder>`
   (needs `puppeteer`, already a dev dependency).

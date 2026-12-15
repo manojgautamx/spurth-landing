@@ -117,12 +117,12 @@ export function Chip({ item, selected, onSelect }) {
 
 const WALL_ALT = {
   'High five': 'Two friends in sunglasses pointing at the camera',
-  'Gaming setup': 'Three friends sharing a yakitori dinner',
+  'Gaming setup': 'Two friends running hand in hand through tall grass at golden hour',
   Futsal: 'Two friends running through a grassy field',
   'Study group': 'Three friends laughing, one holding a camcorder',
-  Hike: 'Friends posing on a rocky summit under a deep blue sky',
+  Hike: 'Three friends sitting in the grass above forested hills at dusk',
   'Hilltop jump': 'Friends jumping in the air on a hillside',
-  'Rooftop drinks': 'Two friends feeding each other skewers at dinner',
+  'Rooftop drinks': 'A friend striking a pose on a rocky summit',
   'Beach at sunset': 'Two people lying on the grass beside a mountain river',
   'City walk': 'Two people meditating in an alpine meadow',
 };
