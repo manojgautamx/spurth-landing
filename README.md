@@ -55,6 +55,11 @@ sequence (faces pop in one by one then drift, the phone rises and tilts 3 degree
 faces lean a few pixels towards the mouse (desktop, mouse only), and the category strip loops
 continuously, nudges with the scroll, and pauses under a mouse.
 
+Heads outside the hero (Go With, Chat, Wall, Questions, the flying hero) float a few pixels and sway a degree or two
+out of step with each other (`idle` in `src/parts.js`), lean towards a mouse like the hero's, and the closing
+groups swell a hair from their outer bottom corner. The Wall photos fly in from alternating sides, turning to
+their tilt, tied to the scroll (`enter: 'fly'` in `src/motion.js`).
+
 Three more effects reach inside the artwork, in `src/effects.js` (one scroll listener, writes straight to
 a few elements, no layout reads):
 

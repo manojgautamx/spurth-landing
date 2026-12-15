@@ -80,9 +80,11 @@ export function crossT(y, s, vh) {
 //   travel   multiplier on the depth's travel
 //   driftX   sideways travel at the end of the range (design px)
 //   enter    'pop' (fade + grow), 'rise' (fade + slide up), 'converge' (slide in from
-//            `from`), played once as the section arrives
+//            `from`), played once as the section arrives; 'fly' (slide in from `from`
+//            {x, y, rot}, turning to rest, fading and growing a little) is tied to the
+//            scroll and timed by `at`, the piece's own top in the section (design px)
 //   delay    pushes the entrance later, in scroll pixels
-export function Depth({ box, speed = 'mid', mode = 'cross', travel = 1, driftX = 0, enter, from, delay = 0, children, pointerEvents = 'none', style }) {
+export function Depth({ box, speed = 'mid', mode = 'cross', travel = 1, driftX = 0, enter, from, at, delay = 0, children, pointerEvents = 'none', style }) {
   const m = useContext(MotionContext);
   const s = useContext(SectionContext);
   const wrap = { position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h };
@@ -117,12 +119,26 @@ export function Depth({ box, speed = 'mid', mode = 'cross', travel = 1, driftX =
         const q = scrollY.interpolate({ inputRange: [s.top - vh * 0.95 + delay, s.top - vh * 0.1 + delay], outputRange: [0, 1], ...clamp });
         transform.push({ translateX: q.interpolate({ inputRange: [0, 1], outputRange: [f.x || 0, 0] }) });
         ty = ty ? Animated.add(ty, q.interpolate({ inputRange: [0, 1], outputRange: [f.y || 0, 0] })) : q.interpolate({ inputRange: [0, 1], outputRange: [f.y || 0, 0] });
+      } else if (enter === 'fly') {
+        // A card flying in from one side, turning as it settles: tied to the scroll, so it
+        // plays backwards on the way up. Timed by where the piece itself sits in its
+        // section (`at`, design px), not by the section's top, so cards low in a tall
+        // section arrive when they do.
+        const f = from || { x: 0, y: 60, rot: 0 };
+        const a = s.top + (at || 0) * scale - vh * 0.98 + delay;
+        const q = scrollY.interpolate({ inputRange: [a, a + vh * 0.3], outputRange: [0, 1], ...clamp });
+        opacity = q.interpolate({ inputRange: [0, 0.6], outputRange: [0, 1], ...clamp });
+        transform.push({ translateX: q.interpolate({ inputRange: [0, 1], outputRange: [f.x || 0, 0] }) });
+        transform.push({ scale: q.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) });
+        transform.push({ rotate: q.interpolate({ inputRange: [0, 1], outputRange: [`${f.rot || 0}deg`, '0deg'] }) });
+        const fy = q.interpolate({ inputRange: [0, 1], outputRange: [f.y || 0, 0] });
+        ty = ty ? Animated.add(ty, fy) : fy;
       }
     }
     if (tx) transform.unshift({ translateX: tx });
     if (ty) transform.unshift({ translateY: ty });
     return { transform, ...(opacity ? { opacity } : null) };
-  }, [m && m.scrollY, m && m.vh, m && m.reduced, m && m.wide, m && m.scale, s.top, s.h, s.pin && s.pin.start, s.pin && s.pin.len, speed, mode, travel, driftX, enter, delay, from && from.x, from && from.y]);
+  }, [m && m.scrollY, m && m.vh, m && m.reduced, m && m.wide, m && m.scale, s.top, s.h, s.pin && s.pin.start, s.pin && s.pin.len, speed, mode, travel, driftX, enter, at, delay, from && from.x, from && from.y, from && from.rot]);
 
   if (!animated) return <div style={{ ...wrap, pointerEvents, ...style }}>{children}</div>;
   return <Animated.View pointerEvents={pointerEvents} style={[wrap, style, animated]}>{children}</Animated.View>;

@@ -39,6 +39,8 @@ const TOPS = {
 const IDS = { hero: 'top', 'category-strip': 'activities', 'go-with': 'go-with', nearby: 'nearby', chat: 'chat', host: 'host', wall: 'wall', questions: 'questions', closing: 'signup', footer: 'footer' };
 const QUESTIONS_INDEX = ORDER.indexOf('questions');
 const GO_WITH_INDEX = ORDER.indexOf('go-with');
+// Sections whose heads lean towards the mouse.
+const LEAN = ['hero', 'go-with', 'chat', 'wall', 'questions'];
 // Go With holds still for about one screen of scrolling while the cards in its phone
 // arrive. A window more than 1.25x the section's height is left unpinned (the section would
 // have to be stretched to fill it), and so is one under 0.65x (too much of the phone would
@@ -117,23 +119,25 @@ function artRule(name, it, n, ctx) {
       return { still: true };
     }
     case 'go-with':
-      if (isFace(it)) return { speed: 'mid', enter: 'pop', delay: stagger(n.face++, 0.05) };
+      if (isFace(it)) { const i = n.face++; return { speed: 'mid', enter: 'pop', delay: stagger(i, 0.05), idle: i + 1, pointer: wide ? 5 : 0 }; }
       if (isPhone(it)) return { speed: 'near', enter: 'rise', from: { y: 70 } };
       return { speed: 'near', enter: 'rise', from: { y: 70 }, delay: vh * 0.08 }; // the request card
     case 'nearby':
       if (it.name === 'Nearby map') return { speed: 'far', enter: 'pop' };
       return { speed: 'mid', enter: 'pop', delay: stagger(n.label++, 0.045) };
     case 'chat':
-      if (isFace(it)) return { speed: 'mid', enter: 'pop', delay: stagger(n.face++, 0.04) };
+      if (isFace(it)) { const i = n.face++; return { speed: 'mid', enter: 'pop', delay: stagger(i, 0.04), idle: i + 4, pointer: wide ? 5 : 0 }; }
       if (isPhone(it)) return { speed: 'near', enter: 'rise', from: { y: 70 } };
       return { speed: 'mid', enter: 'pop', delay: vh * (0.1 + 0.07 * n.msg++) }; // the two message pills
     case 'host':
       if (it.name === 'Speed lines') return { speed: 'far' };
-      if (it.name === 'Flying hero') return { speed: 'back', driftX: wide ? 36 : 10, enter: 'converge', from: { x: wide ? -240 : -90, y: 40 } };
+      if (it.name === 'Flying hero') return { speed: 'back', driftX: wide ? 36 : 10, enter: 'converge', from: { x: wide ? -240 : -90, y: 40 }, idle: 2, idleAmp: 9 };
       return { speed: 'near', enter: 'rise', from: { y: 60 } };
     case 'wall':
-    case 'questions':
-      return { speed: 'mid', enter: 'pop', delay: stagger(n.face++, 0.05) };
+    case 'questions': {
+      const i = n.face++;
+      return { speed: 'mid', enter: 'pop', delay: stagger(i, 0.05), ...(isFace(it) ? { idle: i + 7, pointer: wide ? 5 : 0 } : null) };
+    }
     case 'footer':
       if (it.name === 'Wordmark') return { speed: 0, enter: 'rise', from: { y: 60 } };
       return { still: true };
@@ -204,7 +208,7 @@ function Friends({ ctx, h }) {
     const ht = FRIENDS[side].h * unit;
     return (
       <Depth key={side} box={{ x: side === 'left' ? 0 : width - w, y: h - ht, w, h: ht }} speed={0} enter="converge" from={{ x: side === 'left' ? -slide : slide, y: (wide ? 140 : 90) * scale }}>
-        <svg width="100%" height="100%" viewBox={`0 0 ${FRIENDS[side].w} ${FRIENDS[side].h}`} aria-hidden="true" style={{ display: 'block' }}>
+        <svg className="friends-breathe" width="100%" height="100%" viewBox={`0 0 ${FRIENDS[side].w} ${FRIENDS[side].h}`} aria-hidden="true" style={{ display: 'block', transformOrigin: side === 'left' ? '0% 100%' : '100% 100%', animationDelay: side === 'left' ? '0s' : '-2.6s' }}>
           <use href={`#friends-${side}`} width={FRIENDS[side].w} height={FRIENDS[side].h} />
         </svg>
       </Depth>
@@ -232,7 +236,7 @@ function Menu({ item, open, onToggle, onPick }) {
 
 function renderItems(name, sec, ctx, ui) {
   const n = { face: 0, label: 0, msg: 0, tile: 0 };
-  const { wide } = ctx;
+  const { wide, scale } = ctx;
   const out = [];
   let questions = null;
   sec.items.forEach((it, idx) => {
@@ -271,9 +275,16 @@ function renderItems(name, sec, ctx, ui) {
         // Columns move at different speeds: the signature moment of the page.
         const colX = wide ? [120, 426, 732, 1038] : [20, 203];
         const col = colX.reduce((best, x, c) => (Math.abs(x - it.rect.x) < Math.abs(colX[best] - it.rect.x) ? c : best), 0);
+        // Each photo flies in from its own side as the feed scrolls up, turning to its tilt.
+        const tilt = it.rot ? it.rot.a : 1;
+        const side = wide ? [-1, 0, 0, 1][col] : (col === 0 ? -1 : 1);
+        const fly = {
+          enter: 'fly', at: it.rect.y,
+          from: { x: side * (wide ? 90 : 44) * scale, y: (side ? 36 : 80) * scale, rot: (tilt < 0 ? 1 : -1) * (wide ? 5 : 4) },
+        };
         const rule = wide
-          ? { speed: col % 2 === 0 ? 'mid' : 'near', travel: 0.7 }
-          : { speed: 0.35 + 0.1 * (it.rect.w > 300 ? 0.5 : col), travel: 1 };
+          ? { speed: col % 2 === 0 ? 'mid' : 'near', travel: 0.7, ...fly }
+          : { speed: 0.35 + 0.1 * (it.rect.w > 300 ? 0.5 : col), travel: 1, ...fly };
         out.push(<Tile key={key} item={it} src={src} rule={rule} />);
         break;
       }
@@ -396,9 +407,8 @@ export default function LandingPage() {
           {ORDER.map((name, i) => {
             const sec = data.sections[name];
             const extra = i === QUESTIONS_INDEX ? faqExtra : 0;
-            const hero = name === 'hero';
             return (
-              <Frame key={name} name={name} i={i} sec={sec} ctx={ctx} geo={geo[i]} extra={extra} onPointerMove={hero ? onHeroMove : undefined} onPointerLeave={hero ? onHeroLeave : undefined}>
+              <Frame key={name} name={name} i={i} sec={sec} ctx={ctx} geo={geo[i]} extra={extra} onPointerMove={LEAN.includes(name) ? onHeroMove : undefined} onPointerLeave={LEAN.includes(name) ? onHeroLeave : undefined}>
                 {name === 'category-strip' ? (
                   <Marquee strip={DESKTOP.sections['category-strip']} k={wide ? 1 : 26 / 34} scale={scale} viewW={width} centerY={wide ? 42.4 : 34.2} />
                 ) : (

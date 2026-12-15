@@ -38,13 +38,15 @@ const family = (t) => (t.family === 'Gabarito' ? Fonts.display : Fonts.body);
 //   Depth props (speed, mode, travel, driftX, enter, from, delay)
 //   still   no scroll motion
 //   pop     {i}: faces pop in one after another when the page loads (hero)
-//   bob     idle float
+//   bob     idle float (with the hero's pop-in)
+//   idle    {i}: a slow, small float and sway, out of step with its neighbours (heads
+//           elsewhere on the page); idleAmp sets how far it floats, in px
 //   pointer k px of follow-the-mouse
 //   phoneIn the hero phone rises, tilts and settles on load
 // An item with `steps` is a phone whose screen is drawn as that many `.step` groups (the
 // cards or messages); src/effects.js brings them in one by one as the page scrolls.
 export function Art({ item, rule = {}, label, tag }) {
-  const { still, pop, bob, pointer, phoneIn, ...depth } = rule;
+  const { still, pop, bob, idle, idleAmp, pointer, phoneIn, ...depth } = rule;
   let inner = (
     <div style={{ width: '100%', height: '100%' }} dangerouslySetInnerHTML={{ __html: artSvg(item) }} data-steps={item.steps || undefined} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />
   );
@@ -52,7 +54,9 @@ export function Art({ item, rule = {}, label, tag }) {
   if (pop != null) classes.push('face-pop');
   if (bob) classes.push('face-bob');
   if (phoneIn) classes.push('phone-in');
-  if (classes.length) inner = <div className={classes.join(' ')} style={{ '--i': pop || 0, '--d': `${3.6 + ((pop || 0) % 4) * 0.5}s`, width: '100%', height: '100%' }}>{inner}</div>;
+  if (idle != null) classes.push('face-idle');
+  const k = pop || idle || 0;
+  if (classes.length) inner = <div className={classes.join(' ')} style={{ '--i': k, '--d': `${3.6 + (k % 4) * 0.5}s`, ...(idleAmp ? { '--amp': `${idleAmp}px` } : null), width: '100%', height: '100%' }}>{inner}</div>;
   if (pointer) inner = <div className="px" style={{ '--k': pointer, width: '100%', height: '100%' }}>{inner}</div>;
   const Tag = tag || null;
   if (still) {

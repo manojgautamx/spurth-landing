@@ -99,6 +99,17 @@
         animation-delay: calc(var(--i, 0) * 70ms + 120ms);
       }
       .face-bob { animation: face-pop 560ms cubic-bezier(0.2, 1.4, 0.4, 1) both, face-bob var(--d, 4s) ease-in-out infinite; animation-delay: calc(var(--i, 0) * 70ms + 120ms), calc(var(--i, 0) * -600ms); }
+      /* Heads outside the hero: a slow float and a degree or two of sway, each out of step
+         with the next (negative delays), so they look alive without pulling the eye. */
+      .face-idle { animation: face-idle var(--d, 4.4s) ease-in-out infinite; animation-delay: calc(var(--i, 0) * -900ms); }
+      @keyframes face-idle {
+        0%, 100% { translate: 0 0; rotate: -1.4deg; }
+        50% { translate: 0 calc(var(--amp, 5px) * -1); rotate: 1.4deg; }
+      }
+      /* The groups in the closing corners swell a hair from their bottom outer corner, so
+         the flat edges stay on the window's edges. */
+      .friends-breathe { animation: friends-breathe 6s ease-in-out infinite; }
+      @keyframes friends-breathe { 0%, 100% { scale: 1; } 50% { scale: 1.022; } }
       @keyframes face-pop { from { scale: 0.2; opacity: 0; } to { scale: 1; opacity: 1; } }
       @keyframes face-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
       .phone-in { animation: phone-in 800ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms both; }
@@ -132,7 +143,8 @@
           animation: none !important;
           transition: none !important;
         }
-        .face-pop, .face-bob, .phone-in { opacity: 1; scale: 1; translate: 0 0; rotate: 0deg; }
+        .friends-breathe { scale: 1; }
+        .face-pop, .face-bob, .face-idle, .phone-in { opacity: 1; scale: 1; translate: 0 0; rotate: 0deg; }
         [data-steps-mode] .step { opacity: 1 !important; transform: none !important; }
         .px { transform: none; }
       }
