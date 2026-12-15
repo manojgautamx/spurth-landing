@@ -102,6 +102,12 @@ const FACE_SPEEDS = [0.45, 0.6, 0.75, 0.5, 0.7, 0.55, 0.65, 0.5, 0.75, 0.6];
 const isFace = (it) => /^Face \//.test(it.name);
 const isPhone = (it) => /^Phone \//.test(it.name) || (/^unnamed/.test(it.name) && it.w > 400 && it.h > 900);
 
+// The radar in Nearby is one drawing; its five heads are the groups placed with a
+// `translate(...)`. Tag them so the page's CSS (.head) can float each one out of step.
+// Each is wrapped in a plain group (no transform of its own), so the sway turns about the
+// head's own centre.
+const markHeads = (html) => { let k = 0; return html.replace(/<g transform="translate\([^>]*>(?:<use[^>]*\/>)+<\/g>/g, (head) => `<g class="head" style="--i:${k++}">${head}</g>`); };
+
 // How a piece of art moves: a depth, plus how it arrives.
 function artRule(name, it, n, ctx) {
   const { wide, vh } = ctx;
@@ -244,7 +250,7 @@ function renderItems(name, sec, ctx, ui) {
     switch (it.k) {
       case 'art': {
         if (it.name === 'Menu') { out.push(<Menu key={key} item={it} open={ui.menuOpen} onToggle={() => ui.setMenuOpen(!ui.menuOpen)} onPick={(id) => { ui.setMenuOpen(false); goTo(id); }} />); break; }
-        out.push(<Art key={key} item={it} rule={artRule(name, it, n, ctx)} label={it.name === 'Spurth logo' ? 'Spurth' : undefined} />);
+        out.push(<Art key={key} item={it.name === 'Nearby map' ? { ...it, html: markHeads(it.html) } : it} rule={artRule(name, it, n, ctx)} label={it.name === 'Spurth logo' ? 'Spurth' : undefined} />);
         break;
       }
       case 'text': {

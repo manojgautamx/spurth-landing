@@ -110,6 +110,9 @@
          the flat edges stay on the window's edges. */
       .friends-breathe { animation: friends-breathe 6s ease-in-out infinite; }
       @keyframes friends-breathe { 0%, 100% { scale: 1; } 50% { scale: 1.022; } }
+      /* The heads on the Nearby radar (tagged by markHeads in LandingPage.js). transform-box makes
+         the sway turn about each head's own centre inside the svg. */
+      .head { transform-box: fill-box; transform-origin: 50% 50%; --amp: 6px; animation: face-idle 4.8s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -1100ms); }
       @keyframes face-pop { from { scale: 0.2; opacity: 0; } to { scale: 1; opacity: 1; } }
       @keyframes face-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
       .phone-in { animation: phone-in 800ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms both; }
