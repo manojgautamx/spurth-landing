@@ -116,15 +116,15 @@ export function Chip({ item, selected, onSelect }) {
 // ---- photo wall
 
 const WALL_ALT = {
-  'High five': 'Friends high-fiving over coffee',
-  'Gaming setup': 'A gaming desk with two monitors',
-  Futsal: 'A boot about to kick a futsal ball',
-  'Study group': 'A study group around a laptop',
-  Hike: 'A trail climbing towards a mountain',
-  'Hilltop jump': 'Friends jumping on a hilltop',
-  'Rooftop drinks': 'Friends sharing drinks on a rooftop',
-  'Beach at sunset': 'Friends holding hands on a beach at sunset',
-  'City walk': 'People strolling down a city street',
+  'High five': 'Two friends in sunglasses pointing at the camera',
+  'Gaming setup': 'Three friends sharing a yakitori dinner',
+  Futsal: 'Two friends running through a grassy field',
+  'Study group': 'Three friends laughing, one holding a camcorder',
+  Hike: 'Friends posing on a rocky summit under a deep blue sky',
+  'Hilltop jump': 'Friends jumping in the air on a hillside',
+  'Rooftop drinks': 'Two friends feeding each other skewers at dinner',
+  'Beach at sunset': 'Two people lying on the grass beside a mountain river',
+  'City walk': 'Two people meditating in an alpine meadow',
 };
 
 // A tilted photo card. The photo comes from src/assets/wall/ (saved from the design).

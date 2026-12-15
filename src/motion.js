@@ -4,16 +4,19 @@
 // distance while its section crosses the window, a nearer one (near) travels
 // further, so the layers slide past each other. Text and buttons never move.
 //
-//   far 0.15   background shapes and lines
-//   back 0.35  large illustrations behind the content
-//   mid 0.6    faces, labels, photos
-//   near 0.85  phones and cards
+//   far  -0.5   background lines: lag well behind the page
+//   back -0.2   large illustrations behind the content: lag a little
+//   mid   0.4   faces, labels, photos: a little ahead of the page
+//   near  0.85  phones and cards: well ahead of it
 //
-// Travel is `speed x MAX_TRAVEL` pixels either side of the piece's drawn position:
-// 120 px on desktop, 48 px on phones. Only transform and opacity change. A piece
-// sits exactly where the design draws it when its section is centred in the window.
-// (The far layer also includes the shapes in each section's own background; those
-// are moved by src/effects.js, which shares crossT with this file.)
+// The sign says which way a layer drifts against the page: a positive depth runs ahead of
+// the scroll (it looks nearer), a negative one trails it (it looks further away). Travel is
+// `speed x MAX_TRAVEL` pixels either side of the piece's drawn position, 220 px on desktop
+// and 90 px on phones, so a near piece out-runs a far one by roughly a fifth of the scroll.
+// Only transform and opacity change. A piece sits exactly where the design draws it when
+// its section is centred in the window. (The far layer also includes the shapes in each
+// section's own background; those are moved by src/effects.js, which shares crossT with
+// this file.)
 //
 // It all hangs off the page's one scroll offset (an Animated.Value). The sections'
 // positions are known from the design (they are stacked at fixed offsets), so there
@@ -21,8 +24,12 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { Animated, Dimensions } from 'react-native';
 
-export const DEPTH = { far: 0.15, back: 0.35, mid: 0.6, near: 0.85 };
-export const MAX_TRAVEL = { wide: 120, narrow: 48 };
+export const DEPTH = { far: -0.5, back: -0.2, mid: 0.4, near: 0.85 };
+export const MAX_TRAVEL = { wide: 220, narrow: 90 };
+
+// How much scroll an entrance (pop, rise) plays over, as a share of the window's height: long
+// enough to watch it happen, done well before the section is centred.
+const ENTER_LEN = 0.6;
 
 export function usePrefersReducedMotion() {
   const [reduced, setReduced] = useState(false);
@@ -78,13 +85,16 @@ export function crossT(y, s, vh) {
 //   mode     'cross' (default) the piece is on its mark when the section is centred in
 //            the window; 'exit' it is on its mark at the top of the page (the hero)
 //   travel   multiplier on the depth's travel
-//   driftX   sideways travel at the end of the range (design px)
+//   driftX   sideways travel at the end of the range (design px): a piece arrives
+//            displaced towards the middle and drifts outward as its section leaves
+//   zoom     a slow swell about the piece's centre (a fraction): smaller as the section
+//            arrives, larger as it leaves
 //   enter    'pop' (fade + grow), 'rise' (fade + slide up), 'converge' (slide in from
 //            `from`), played once as the section arrives; 'fly' (slide in from `from`
 //            {x, y, rot}, turning to rest, fading and growing a little) is tied to the
 //            scroll and timed by `at`, the piece's own top in the section (design px)
 //   delay    pushes the entrance later, in scroll pixels
-export function Depth({ box, speed = 'mid', mode = 'cross', travel = 1, driftX = 0, enter, from, at, delay = 0, children, pointerEvents = 'none', style }) {
+export function Depth({ box, speed = 'mid', mode = 'cross', travel = 1, driftX = 0, zoom = 0, enter, from, at, delay = 0, children, pointerEvents = 'none', style }) {
   const m = useContext(MotionContext);
   const s = useContext(SectionContext);
   const wrap = { position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h };
@@ -104,9 +114,12 @@ export function Depth({ box, speed = 'mid', mode = 'cross', travel = 1, driftX =
 
     const transform = [];
     let opacity = null;
+    if (zoom && mode !== 'exit') {
+      transform.push({ scale: scrollY.interpolate({ inputRange: stops.at, outputRange: stops.t.map((t) => 1 - zoom * t), ...clamp }) });
+    }
     if (enter) {
       const start = s.top - vh * 0.95 + delay;
-      const p = scrollY.interpolate({ inputRange: [start, start + vh * 0.45], outputRange: [0, 1], ...clamp });
+      const p = scrollY.interpolate({ inputRange: [start, start + vh * ENTER_LEN], outputRange: [0, 1], ...clamp });
       if (enter === 'pop') {
         opacity = p.interpolate({ inputRange: [0, 0.6], outputRange: [0, 1], ...clamp });
         transform.push({ scale: p.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] }) });

@@ -16,7 +16,9 @@ React.
   backgrounds, every piece of artwork as inline SVG with its box, and every piece of text, button, chip,
   question, tile and form with its position, font, size and colour. It also saves the wall photos to
   `src/assets/wall/` (`<name>.jpg` for desktop, `<name>-m.jpg` for phones: each design crops its own
-  copy). `src/design/*` is generated: do not edit it by hand. To pull in a new version of the design,
+  copy). The files there are currently replaced by crops of the photos in `Original Photos Enhanced`
+  (eight photos for nine tiles; the dinner photo is cropped twice), saved at 2x the tile size under the
+  design's tile names, so re-running the extractor would overwrite them. `src/design/*` is generated: do not edit it by hand. To pull in a new version of the design,
   download its section SVGs into a folder and run `node scripts/extract-design-art.js <folder>`
   (needs `puppeteer`, already a dev dependency).
 - `scripts/extract-friends.js <characterssvg.svg>` cuts the two groups of friends in the Closing section
@@ -39,21 +41,31 @@ React.
 ## Motion
 
 All scroll motion goes through one system, `src/motion.js`: a single scroll position drives a depth tier
-per piece of art.
+per piece of art. Depth is signed: a positive tier runs ahead of the page (looks nearer), a negative one
+trails it (looks further away), so the layers slide past each other.
 
-| Tier | Speed | Used for |
+| Tier | Depth | Used for |
 | --- | --- | --- |
-| far | 0.15 | the blobs and lines in every section's background, the Nearby map, speed lines |
-| back | 0.35 | the radar, the flying hero, the groups of friends, the hero connecting lines |
-| mid | 0.6 | faces, labels, the chat pills, wall columns 1 and 3 |
-| near | 0.85 | phones, cards, wall columns 2 and 4 |
+| far | -0.5 | the blobs and lines in every section's background (capped at 40 px), speed lines |
+| back | -0.2 | the hero's connecting lines; the Nearby rings sit at -0.15 and swell 5% as the section passes |
+| mid | 0.4 | faces and labels (individual faces use 0.2 to 0.8, so they pass each other) |
+| near | 0.85 | phones and cards (the Go With request card runs at 1.0) |
 
-A piece moves up to `speed x 120 px` (`x 48 px` on phones) either side of where it is drawn, and sits
-exactly where the design has it when its section is centred in the window. Only `transform` and `opacity`
-change. Text never moves. Pieces also pop or rise in as their section arrives. The hero has a load
+A piece moves up to `depth x 220 px` (`x 90 px` on phones) either side of where it is drawn, and sits
+exactly where the design has it when its section is centred in the window. Many pieces also drift
+sideways (`driftX`): they arrive displaced towards the middle of the page and fan out towards their own
+side as the section leaves. The Wall's four columns run in different directions (0.65, -0.3, 0.45, -0.45).
+Only `transform` and `opacity` change. Text never moves. Pieces pop or rise in as their section arrives, over
+0.6 of a window of scroll. The hero has a load
 sequence (faces pop in one by one then drift, the phone rises and tilts 3 degrees back to upright),
 faces lean a few pixels towards the mouse (desktop, mouse only), and the category strip loops
 continuously, nudges with the scroll, and pauses under a mouse.
+
+**Nearby radar.** The design's one radar drawing is cut into layers in `radarLayers` (`LandingPage.js`):
+the rings, spokes and centre head stay together, with three cyan pulse rings that expand from the centre
+head to the outer ring every 1.8 s and fade out on the way (`.pulse` in `src/index.html`: CSS only, a
+5.4 s loop); each of the four outer heads is its own layer with its own speed. They stay within a few
+dozen px of the rings, so the spokes always end under a head.
 
 Heads outside the hero (Go With, Chat, Wall, Questions, the flying hero) float a few pixels and sway a degree or two
 out of step with each other (`idle` in `src/parts.js`), lean towards a mouse like the hero's, and the closing
@@ -64,8 +76,8 @@ Three more effects reach inside the artwork, in `src/effects.js` (one scroll lis
 a few elements, no layout reads):
 
 - **Far backgrounds.** The extractor tags each background shape (`data-far`). The page moves it at the
-  far depth. A shape that reaches the top or bottom edge of its section is only moved away from that
-  edge, so it never uncovers a strip of the plain fill.
+  far depth, which trails the page, by at most 40 design px (24 on phones): the overlaps and curved joins
+  with the sections either side are at least 50 px deep, so they hide the edge it would uncover.
 - **Curve flex** (desktop only). Each section's curved top edge is a clip path; its wave is scaled
   vertically about its own centre line, up to 10 px at the peak: flatter as the join comes in, the
   design's curve when the section is centred, deeper as it leaves.
@@ -73,15 +85,18 @@ a few elements, no layout reads):
   `<g class="step">` cards and messages (`stepsFor` in `scripts/extract-design-art.js`: shapes whose
   vertical extents are within 9 px of each other belong together; the header and Chat's message box
   never move). On a desktop they are scrubbed, so scrolling back up takes them back out: Go With's
-  inside its pin, Chat's over the 0.7 screens before the section is centred. On a phone (or a desktop
+  inside the pins of Go With and Chat. On a phone (or a desktop
   window too tall to pin) they play once, in order, as the phone comes into view (`.step` in
   `src/index.html`).
 
-**The Go With pin** (desktop, `LandingPage.js`). Go With's frame is `position: sticky` inside a track
-one window-height taller than it. The track pushes the sections below it down by that much. The frame
-comes to rest as the section is centred, holds for one screen of scrolling while its cards arrive, then
-moves on; its depth motion is frozen while it holds (`crossStops` in `src/motion.js`). Windows more than
-1.25x or less than 0.65x the section's height are not pinned.
+**Pins** (desktop, `LandingPage.js`). Four sections hold still for a short stretch while their own motion plays:
+Go With (0.55 of a window of scrolling: the cards arrive), Nearby (0.4: the radar pings, the labels pop), Chat
+(0.5: the messages arrive) and Host (0.35: the plane flies in). Between them the page scrolls freely, so the
+rhythm is arrive, hold, release. A pinned section's frame is `position: sticky` inside a track that much
+taller; the track pushes everything below it down. The frame comes to rest as the section is centred, holds,
+then moves on; its depth motion is frozen while it holds (`crossStops` in `src/motion.js`). Windows more than
+1.25x or less than 0.65x a section's height leave that section unpinned. Phones are never pinned: their
+entrances play over a longer stretch of scroll instead.
 
 `prefers-reduced-motion: reduce` turns all of it off: no scroll motion, no pin, no loops, nothing
 animates in, and every card and message is simply there.

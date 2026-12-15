@@ -3,12 +3,13 @@
 // design came as, to move the parts of them that Depth cannot:
 //
 //   far layer   the blobs and lines in each section's background drift at the `far`
-//               depth (0.15), so the backdrop trails the artwork in front of it.
+//               depth, which trails the page, so the backdrop falls behind the artwork in front of it
+//               (by at most 40 design px, so the joins between sections hide its edges).
 //   joins       the curved top edge of a section flexes by up to 10 px as it passes.
 //               Desktop only, since the curves are small on a phone.
 //   steps       the cards in Go With's phone and the messages in Chat's phone arrive one
 //               by one. On a desktop they are scrubbed: tied to the scroll position
-//               (Go With's inside its pin, Chat's as the section comes into view), and
+//               (inside the pin of Go With and Chat), and
 //               they go back out when scrolling back up. On a phone, or when the window
 //               is too tall to pin, they play once, in order, as the phone comes into view.
 //
@@ -28,6 +29,8 @@ const STEP_RISE = 34;
 // Each step's own share of the scrub, and the most the curved joins flex (screen px).
 const STEP_WINDOW = 0.26;
 const JOIN_FLEX = 10;
+// The most a background shape slides (design px) each way.
+const FAR_CAP = { wide: 40, narrow: 24 };
 
 // Only does the work while the scroll offset is near the range, with one last call on the
 // way out so the effect is left at its end state.
@@ -44,7 +47,7 @@ function gated(lo, hi, run) {
 // Where a section's steps play. `s` is the section's geometry ({ name, top, h, pin }).
 function stepPlan(s, { wide, vh }) {
   if (!wide) return { scrub: false, at: s.top - vh * 0.45 };
-  if (s.pin) return { scrub: true, from: s.pin.start - vh * 0.25, to: s.pin.start + s.pin.len * 0.8 };
+  if (s.pin) return { scrub: true, from: s.pin.start - vh * 0.45, to: s.pin.start + s.pin.len * 0.75 };
   if (s.name === 'chat') {
     const pose = s.top + (s.h - vh) / 2; // where the section is centred, as the design draws it
     return { scrub: true, from: pose - vh * 0.7, to: pose };
@@ -62,7 +65,11 @@ export function useScrollEffects({ scrollY, reduced, wide, scale, vh, geo, data,
     if (!main) return undefined;
     const updates = [];
     const undo = [];
-    const farK = (DEPTH.far * MAX_TRAVEL[wide ? 'wide' : 'narrow']) / scale; // design px
+    // The far layer trails the page (DEPTH.far is negative) but by no more than FAR_CAP (design px): the
+    // shapes are slid inside their own section, and the joins and overlaps with the sections
+    // either side (at least ~50 design px) hide the edge they would otherwise uncover.
+    const farRaw = DEPTH.far * MAX_TRAVEL[wide ? 'wide' : 'narrow'];
+    const farK = Math.sign(farRaw) * Math.min(Math.abs(farRaw) / scale, wide ? FAR_CAP.wide : FAR_CAP.narrow); // design px
 
     geo.forEach((s) => {
       const el = main.querySelector(`[data-section="${s.name}"]`);
@@ -81,15 +88,10 @@ export function useScrollEffects({ scrollY, reduced, wide, scale, vh, geo, data,
           node.parentNode.insertBefore(wrap, node);
           wrap.appendChild(node);
         }
-        // A shape that reaches an edge of the section is only slid away from that edge,
-        // so it never uncovers a strip of the plain fill behind it.
-        const edge = node.getAttribute('data-far') || '';
-        const lo = edge.includes('b') ? 0 : -Infinity;
-        const hi = edge.includes('t') ? 0 : Infinity;
         let last = '';
         updates.push(gated(s.top - vh * 1.15, s.top + reach + vh * 0.15, (y) => {
           const along = hero ? -clamp01((y - s.top) / s.h) : crossT(y, s, vh);
-          const d = Math.min(hi, Math.max(lo, along * farK));
+          const d = along * farK;
           const v = Math.abs(d) < 0.05 ? '' : `translateY(${d.toFixed(1)}px)`;
           if (v !== last) { last = v; wrap.style.transform = v; }
         }));

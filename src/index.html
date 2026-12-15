@@ -113,6 +113,15 @@
       /* The heads on the Nearby radar (tagged by markHeads in LandingPage.js). transform-box makes
          the sway turn about each head's own centre inside the svg. */
       .head { transform-box: fill-box; transform-origin: 50% 50%; --amp: 6px; animation: face-idle 4.8s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -1100ms); }
+      /* Nearby: three rings leave the centre head one after another and fade out before they
+         reach the outer ring (radarLayers in LandingPage.js adds them to the drawing). The stroke
+         keeps its width as the ring grows; --s is the outer ring's radius over the centre's. */
+      .pulse { transform-box: fill-box; transform-origin: 50% 50%; opacity: 0; animation: pulse 5.4s cubic-bezier(0.22, 0.55, 0.3, 1) infinite; animation-delay: calc(var(--i, 0) * -1800ms); }
+      @keyframes pulse {
+        0% { scale: 1; opacity: 0.85; }
+        60% { opacity: 0.3; }
+        100% { scale: var(--s, 3.8); opacity: 0; }
+      }
       @keyframes face-pop { from { scale: 0.2; opacity: 0; } to { scale: 1; opacity: 1; } }
       @keyframes face-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
       .phone-in { animation: phone-in 800ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms both; }
@@ -147,6 +156,7 @@
           transition: none !important;
         }
         .friends-breathe { scale: 1; }
+        .pulse { opacity: 0; }
         .face-pop, .face-bob, .face-idle, .phone-in { opacity: 1; scale: 1; translate: 0 0; rotate: 0deg; }
         [data-steps-mode] .step { opacity: 1 !important; transform: none !important; }
         .px { transform: none; }

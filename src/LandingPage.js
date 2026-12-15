@@ -38,13 +38,18 @@ const TOPS = {
 // Anchors for the nav, the buttons and the footer.
 const IDS = { hero: 'top', 'category-strip': 'activities', 'go-with': 'go-with', nearby: 'nearby', chat: 'chat', host: 'host', wall: 'wall', questions: 'questions', closing: 'signup', footer: 'footer' };
 const QUESTIONS_INDEX = ORDER.indexOf('questions');
-const GO_WITH_INDEX = ORDER.indexOf('go-with');
 // Sections whose heads lean towards the mouse.
 const LEAN = ['hero', 'go-with', 'chat', 'wall', 'questions'];
-// Go With holds still for about one screen of scrolling while the cards in its phone
-// arrive. A window more than 1.25x the section's height is left unpinned (the section would
-// have to be stretched to fill it), and so is one under 0.65x (too much of the phone would
-// be cropped away while it is held).
+// Pacing. Four sections hold still for a short stretch while their own motion plays (Go With's
+// cards arrive, the Nearby radar pings and its labels appear, the Chat messages arrive, the
+// Host plane flies in); between them the page scrolls freely. The number is how far the
+// page scrolls during the hold, as a share of the window's height. Go With's phone is the
+// busiest, so it gets the longest hold; the rest are about a beat each, so the page keeps one
+// rhythm: arrive, hold, release. A window more than 1.25x a section's height is left
+// unpinned (the section would have to be stretched to fill it), and so is one under 0.65x
+// (too much of the phone would be cropped away while it is held). Phones are never pinned:
+// their entrances play over a longer stretch of scroll instead (see ENTER_LEN in motion.js).
+const PINS = { 'go-with': 0.55, nearby: 0.4, chat: 0.5, host: 0.35 };
 const PIN_MAX_TALL = 1.25;
 const PIN_MIN_SHORT = 0.65;
 
@@ -98,20 +103,51 @@ function loadLateSprite() {
   return latePromise;
 }
 
-const FACE_SPEEDS = [0.45, 0.6, 0.75, 0.5, 0.7, 0.55, 0.65, 0.5, 0.75, 0.6];
+// The hero's faces: most run ahead of the page, a few trail it, so they pass each other.
+const FACE_SPEEDS = [0.55, 0.2, 0.75, -0.15, 0.65, 0.3, -0.2, 0.5, 0.8, 0.1];
 const isFace = (it) => /^Face \//.test(it.name);
 const isPhone = (it) => /^Phone \//.test(it.name) || (/^unnamed/.test(it.name) && it.w > 400 && it.h > 900);
 
-// The radar in Nearby is one drawing; its five heads are the groups placed with a
-// `translate(...)`. Tag them so the page's CSS (.head) can float each one out of step.
-// Each is wrapped in a plain group (no transform of its own), so the sway turns about the
-// head's own centre.
-const markHeads = (html) => { let k = 0; return html.replace(/<g transform="translate\([^>]*>(?:<use[^>]*\/>)+<\/g>/g, (head) => `<g class="head" style="--i:${k++}">${head}</g>`); };
+
+
+// The Nearby radar is one drawing in the design; it is cut into layers so the parts can move
+// at their own speeds. The rings, spokes, three expanding pulses and the centre head stay
+// together (the pulses must stay concentric with the rings); each of the four outer heads
+// is a layer of its own. Heads are the groups placed with a `translate(...)`; each is
+// wrapped in a plain group tagged `.head` so the page's CSS can float it (its sway turns
+// about its own centre because the wrapper carries no transform of its own).
+const HEAD_RE = /<g transform="translate\([^>]*>(?:<use[^>]*\/>)+<\/g>/g;
+const CYAN_RE = /<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)" fill="#50E6E3"><\/circle>/;
+const PULSES = 3;
+function radarLayers(item, { wide, vh }) {
+  const html = item.html;
+  const heads = (html.match(HEAD_RE) || []).map((h, k) => `<g class="head" style="--i:${k}">${h}</g>`);
+  const cyan = html.match(CYAN_RE);
+  if (heads.length !== 5 || !cyan) return null; // the design changed: fall back to one piece
+  const [cyanTag, cx, cy, cr] = cyan;
+  const outer = Math.max(...[...html.matchAll(/r="([\d.]+)" fill="none" stroke="#fff"/g)].map((m) => +m[1]));
+  const ratio = (outer / +cr).toFixed(3);
+  const pulses = Array.from({ length: PULSES }, (_, i) => `<circle class="pulse" cx="${cx}" cy="${cy}" r="${cr}" fill="#50E6E3" fill-opacity=".1" stroke="#50E6E3" stroke-width="3" vector-effect="non-scaling-stroke" style="--i:${i};--s:${ratio}"/>`).join('');
+  const rings = html.slice(html.indexOf('<g>') + 3, html.indexOf(cyanTag));
+  const dir = (box) => Math.sign(box.x + box.w / 2 - (item.x + item.w / 2)) || 1;
+  const spread = wide ? 30 : 10;
+  // Outer heads, in the design's order: top-left, top-right, bottom-right, bottom-left. Each
+  // travels at its own speed, within a few dozen px of the rings so the spokes stay under them.
+  const HEAD_SPEED = [0.2, 0.3, 0.12, 0.34];
+  const HEAD_DX = [-1, 1, 1, -1];
+  return [
+    { k: 'rings', html: `<g>${rings}${pulses}${cyanTag}${heads[0]}</g>`, rule: { speed: -0.15, zoom: 0.05, enter: 'pop' } },
+    ...heads.slice(1).map((h, i) => ({ k: `head${i}`, html: `<g>${h}</g>`, rule: { speed: HEAD_SPEED[i], driftX: HEAD_DX[i] * spread * 0.5, enter: 'pop', delay: vh * (0.06 + 0.05 * i) } })),
+  ];
+}
 
 // How a piece of art moves: a depth, plus how it arrives.
 function artRule(name, it, n, ctx) {
-  const { wide, vh } = ctx;
+  const { wide, vh, designW } = ctx;
   const stagger = (i, step) => i * vh * step;
+  // Sideways drift: a piece arrives displaced towards the middle of the page and drifts out
+  // towards its own side as the section leaves, so the pieces fan apart as they pass.
+  const spread = (box, k = 1) => Math.sign(box.x + box.w / 2 - designW / 2) * (wide ? 34 : 12) * k;
   switch (name) {
     case 'hero': {
       if (it.name === 'Connecting lines') return { speed: 'back', mode: 'exit' };
@@ -125,24 +161,26 @@ function artRule(name, it, n, ctx) {
       return { still: true };
     }
     case 'go-with':
-      if (isFace(it)) { const i = n.face++; return { speed: 'mid', enter: 'pop', delay: stagger(i, 0.05), idle: i + 1, pointer: wide ? 5 : 0 }; }
+      if (isFace(it)) { const i = n.face++; return { speed: i % 2 ? 0.3 : 0.55, driftX: spread(it), enter: 'pop', delay: stagger(i, 0.05), idle: i + 1, pointer: wide ? 5 : 0 }; }
       if (isPhone(it)) return { speed: 'near', enter: 'rise', from: { y: 70 } };
-      return { speed: 'near', enter: 'rise', from: { y: 70 }, delay: vh * 0.08 }; // the request card
-    case 'nearby':
-      if (it.name === 'Nearby map') return { speed: 'far', enter: 'pop' };
-      return { speed: 'mid', enter: 'pop', delay: stagger(n.label++, 0.045) };
+      return { speed: 1, driftX: spread(it, 0.6), enter: 'rise', from: { y: 70 }, delay: vh * 0.08 }; // the request card, nearest of all
+    case 'nearby': {
+      // The map is cut into layers (radarLayers); this is the labels around it.
+      const i = n.label++;
+      return { speed: [0.6, 0.3, 0.75, 0.45][i % 4], driftX: spread(it, 0.8), enter: 'pop', delay: stagger(i, 0.045) };
+    }
     case 'chat':
-      if (isFace(it)) { const i = n.face++; return { speed: 'mid', enter: 'pop', delay: stagger(i, 0.04), idle: i + 4, pointer: wide ? 5 : 0 }; }
+      if (isFace(it)) { const i = n.face++; return { speed: i % 2 ? 0.25 : 0.55, driftX: spread(it), enter: 'pop', delay: stagger(i, 0.04), idle: i + 4, pointer: wide ? 5 : 0 }; }
       if (isPhone(it)) return { speed: 'near', enter: 'rise', from: { y: 70 } };
-      return { speed: 'mid', enter: 'pop', delay: vh * (0.1 + 0.07 * n.msg++) }; // the two message pills
+      return { speed: 0.7, driftX: spread(it, 0.5), enter: 'pop', delay: vh * (0.1 + 0.07 * n.msg++) }; // the two message pills
     case 'host':
       if (it.name === 'Speed lines') return { speed: 'far' };
-      if (it.name === 'Flying hero') return { speed: 'back', driftX: wide ? 36 : 10, enter: 'converge', from: { x: wide ? -240 : -90, y: 40 }, idle: 2, idleAmp: 9 };
+      if (it.name === 'Flying hero') return { speed: 0.3, driftX: wide ? 44 : 14, enter: 'converge', from: { x: wide ? -240 : -90, y: 40 }, idle: 2, idleAmp: 9 };
       return { speed: 'near', enter: 'rise', from: { y: 60 } };
     case 'wall':
     case 'questions': {
       const i = n.face++;
-      return { speed: 'mid', enter: 'pop', delay: stagger(i, 0.05), ...(isFace(it) ? { idle: i + 7, pointer: wide ? 5 : 0 } : null) };
+      return { speed: i % 2 ? 0.25 : 0.5, driftX: spread(it), enter: 'pop', delay: stagger(i, 0.05), ...(isFace(it) ? { idle: i + 7, pointer: wide ? 5 : 0 } : null) };
     }
     case 'footer':
       if (it.name === 'Wordmark') return { speed: 0, enter: 'rise', from: { y: 60 } };
@@ -250,7 +288,12 @@ function renderItems(name, sec, ctx, ui) {
     switch (it.k) {
       case 'art': {
         if (it.name === 'Menu') { out.push(<Menu key={key} item={it} open={ui.menuOpen} onToggle={() => ui.setMenuOpen(!ui.menuOpen)} onPick={(id) => { ui.setMenuOpen(false); goTo(id); }} />); break; }
-        out.push(<Art key={key} item={it.name === 'Nearby map' ? { ...it, html: markHeads(it.html) } : it} rule={artRule(name, it, n, ctx)} label={it.name === 'Spurth logo' ? 'Spurth' : undefined} />);
+        const layers = it.name === 'Nearby map' ? radarLayers(it, ctx) : null;
+        if (layers) {
+          layers.forEach((l) => out.push(<Art key={`${key}-${l.k}`} item={{ ...it, html: l.html }} rule={l.rule} />));
+          break;
+        }
+        out.push(<Art key={key} item={it} rule={artRule(name, it, n, ctx)} label={it.name === 'Spurth logo' ? 'Spurth' : undefined} />);
         break;
       }
       case 'text': {
@@ -288,9 +331,11 @@ function renderItems(name, sec, ctx, ui) {
           enter: 'fly', at: it.rect.y,
           from: { x: side * (wide ? 90 : 44) * scale, y: (side ? 36 : 80) * scale, rot: (tilt < 0 ? 1 : -1) * (wide ? 5 : 4) },
         };
-        const rule = wide
-          ? { speed: col % 2 === 0 ? 'mid' : 'near', travel: 0.7, ...fly }
-          : { speed: 0.35 + 0.1 * (it.rect.w > 300 ? 0.5 : col), travel: 1, ...fly };
+        // Neighbouring columns run in different directions against the page: the first and
+        // third climb ahead of it, the second and fourth trail it. On a phone the gaps between
+        // tiles are small, so the columns differ by less, and the full-width tile sits between.
+        const speed = wide ? [0.65, -0.3, 0.45, -0.45][col] : it.rect.w > 300 ? 0.1 : [0.3, -0.1][col];
+        const rule = { speed, travel: 1, ...fly };
         out.push(<Tile key={key} item={it} src={src} rule={rule} />);
         break;
       }
@@ -383,19 +428,19 @@ export default function LandingPage() {
   }, [wide]);
 
   // Where every section sits on the page, in screen px. Opening a question moves the ones
-  // below it (faqExtra); the pin makes Go With a taller track, which moves the ones below it.
-  const goWithH = data.sections['go-with'].h * scale;
-  const pinOn = wide && !reduced && vh <= goWithH * PIN_MAX_TALL && vh >= goWithH * PIN_MIN_SHORT;
+  // below it (faqExtra); a pin makes its section a taller track, which moves the ones below.
   // The pinned frame is at least as tall as the window, with the design centred in it, and
   // sticks at the offset that centres it vertically.
-  const frameH = Math.max(goWithH, vh);
-  const pinLen = pinOn ? Math.round(vh) : 0;
-  const pinShift = pinOn ? pinLen + (frameH - goWithH) : 0;
+  let shift = 0;
   const geo = ORDER.map((name, i) => {
-    const top = (tops[i] + (i > QUESTIONS_INDEX ? faqExtra : 0)) * scale + (i > GO_WITH_INDEX ? pinShift : 0);
-    if (pinOn && i === GO_WITH_INDEX) {
+    const top = (tops[i] + (i > QUESTIONS_INDEX ? faqExtra : 0)) * scale + shift;
+    const designH = data.sections[name].h * scale;
+    if (PINS[name] && wide && !reduced && vh <= designH * PIN_MAX_TALL && vh >= designH * PIN_MIN_SHORT) {
+      const frameH = Math.max(designH, vh);
+      const len = Math.round(vh * PINS[name]);
       const stick = (vh - frameH) / 2;
-      return { name, top, h: frameH, pin: { stick, start: top - stick, len: pinLen, dy: (frameH - goWithH) / 2 } };
+      shift += len + (frameH - designH);
+      return { name, top, h: frameH, pin: { stick, start: top - stick, len, dy: (frameH - designH) / 2 } };
     }
     return { name, top, h: (data.sections[name].h + (i === QUESTIONS_INDEX ? faqExtra : 0)) * scale, pin: null };
   });
